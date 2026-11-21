@@ -50,6 +50,15 @@ gusset_t  = 6;          // PICK: gusset rib thickness
 shelf_hole_d = 4.3;     // PICK: M4 clearance, prints a bit small
 shelf_hole_pitch = 24;  // PICK: on the goBILDA 8 mm grid
 bolt_d    = 3.5;        // PICK: M3 through-bolts
+
+// v2 (2026-11-21, Eric): plug variant, screws THREAD INTO THE PLASTIC instead of
+// through-bolts (not enough long screws). One 6-32 socket-head screw from each side,
+// through the flange's Ø3.7 hole, into a tapered hole: Ø3.3 (the 6-32 major
+// diameter, Eric: 0.13 in) at the plug face, narrowing to Ø1.5 at the middle, so
+// it gets tighter the further it goes in.
+tapped      = true;     // plug variant only
+tap_d_face  = 3.3;      // M (Eric): 6-32 major diameter at the plug face
+tap_d_mid   = 1.5;      // M (Eric): at the middle of the block
 nut_af    = 5.5 + 0.4;  // PICK: M3 nut across flats + allowance
 nut_h     = 2.6;
 eps       = 0.01;
@@ -95,6 +104,13 @@ module bracket() {
         }
         if (variant != "plug") translate([0, 0, -1]) linear_extrude(sleeve_h + 2) tx_u_slot_2d(clr);
         for (z = x_bolts) translate([0, 0, z]) {
+            if (variant == "plug" && tapped) {
+                pf = tx_outer/2 - tx_wall - clr;   // plug face, 13.7 from the centre
+                for (sx = [-1, 1]) rotate([0, sx * 90, 0]) {
+                    cylinder(d1 = tap_d_mid, d2 = tap_d_face, h = pf);
+                    translate([0, 0, pf - eps]) cylinder(d = tap_d_face, h = 5);  // clear past the ledge root
+                }
+            } else
             rotate([0, 90, 0]) cylinder(d = bolt_d, h = outer + 2, center = true);
             if (variant != "plug")
                 translate([-outer/2 - eps, 0, 0]) rotate([0, 90, 0]) rotate([0, 0, 90]) hex_pocket(nut_h + eps);
@@ -115,6 +131,8 @@ module channel_sweep() {
 }
 
 for (z = x_bolts) assert((z - 8) % 8 == 0, "bolt misses the flange hole row");
+// bolts at bottom + 8, 24, 40 with the bottom on a 16 step land on the Ø3.7 holes
+// (tx_face_holes: small at 8 + 16k), so a 6-32 head bears on the flange
 assert(at_z % 16 == 0, "bracket must sit on a 16 mm step so the bolts hit holes");
 assert(shelf_hole_pitch/2 - shelf_hole_d/2 > gusset_t/2 + 2, "shelf screw head hits the gusset");
 
