@@ -28,6 +28,7 @@
 // faces robot right. (v1 first draft had the web facing the robot front: wrong.)
 
 include <../../lib/tetrix.scad>
+include <../../lib/gobilda_1108.scad>   // bent plate outline and holes, generated from the STEP
 
 part    = "assembly";   // [assembly, print]
 variant = "collar";     // [collar] -- "plug" (v0 option B) was rejected 2026-11-21
@@ -53,6 +54,16 @@ tab_len     = wheel_hole + 20;      // bend hole -> wheel arm end (53.94)
 screw_dist  = wheel_hole + 16;      // bend hole -> the two end-corner holes (49.94)
 screw_pitch = 32;       // end-corner holes, across the arm
 tab_drop    = 0;        // socket floor and tab both sit on the top bent plate
+
+/* v3 (2026-11-21, Eric's annotated drawing): the foot IS the bent plate's outline.
+   Over the chassis end flat (the inner arm beyond the Ø14-hole line) it steps up by
+   the flat's thickness. Screws through the foot, all into existing plate holes:
+     red  bp_motor_screws   - the two motor screws at the wheel arm's end (lengthen)
+     blue bp_chassis_screws - the screws joining the plate to the end flat (lengthen)
+     blue bp_wheel_holes    - wheel arm, bend-side corners (punch through)
+   Eric said the step is 2.3 mm; goBILDA's STEP says the flat is 2.5 mm. We use the
+   STEP value (a step 0.2 too high leaves a gap; too low would make the foot rock). */
+step_h      = bp_t;     // VENDOR: end flat thickness (Eric: "2.3")
 
 /* [Our picks] */
 clr      = 0.3;         // PICK: gap per side between printed part and aluminium
@@ -108,14 +119,23 @@ function arm_screws() = [for (s = [-1, 1])
     bend_xy + [screw_dist * cos(tab_angle) - s * screw_pitch/2 * sin(tab_angle),
                screw_dist * sin(tab_angle) + s * screw_pitch/2 * cos(tab_angle)]];
 
-module tab() {
-    // tab plate, top at z = -tab_drop; joined to the floor with a hull if it is lower
-    hull() {
-        translate([-outer/2, -outer/2, -foot_t]) cube([outer, outer, foot_t]);
-        along_arm() translate([0, -tab_w/2, -tab_drop - foot_t]) cube([eps, tab_w, foot_t]);
-    }
-    along_arm() translate([0, -tab_w/2, -tab_drop - foot_t]) cube([tab_len, tab_w, foot_t]);
+// The bent plate's frame placed in the socket frame: bend hole at bend_xy, inner arm
+// pointing back under the collar, wheel arm along tab_angle.
+module in_bend_frame() translate(bend_xy)
+    if (cos(tab_angle) > 0) rotate([0, 0, 180]) mirror([0, 1, 0]) children(); else children();
+
+module foot() in_bend_frame() {
+    // on the bent plate: from the bend up to the Ø14-hole line
+    translate([0, 0, -foot_t]) linear_extrude(foot_t)
+        intersection() { polygon(bp_outline); translate([-200, -200]) square([200 + bp_arm, 400]); }
+    // over the chassis end flat: stepped up by the flat's thickness
+    translate([0, 0, -foot_t + step_h]) linear_extrude(foot_t)
+        intersection() { polygon(bp_outline); translate([bp_arm, -200]) square([200, 400]); }
 }
+
+module foot_screws() in_bend_frame()
+    for (p = concat(bp_motor_screws, bp_wheel_holes, bp_chassis_screws))
+        translate([p[0], p[1], -foot_t - 1]) cylinder(d = screw_d, h = foot_t + step_h + 2);
 
 module gusset() {
     // rib on the tab's centreline, from the collar out to short of the screws
@@ -133,12 +153,12 @@ module socket_body() {
     difference() {
         union() {
             translate([-outer/2, -outer/2, -foot_t]) cube([outer, outer, depth + foot_t]);
-            tab();
+            foot();
             gusset();
         }
         translate([0, 0, 0]) linear_extrude(depth + 1) u_slot_2d();
         bolts();
-        for (p = arm_screws()) translate([p[0], p[1], -tab_drop - foot_t - 1]) cylinder(d = screw_d, h = foot_t + 2);
+        foot_screws();
     }
 }
 
@@ -186,3 +206,11 @@ if (part == "assembly") {
 
 echo(str("socket outside ", variant == "collar" ? outer : "plug only", " mm, depth ", depth,
          ", plug ", tx_outer - 2*tx_wall - 2*clr, " x ", tx_outer - tx_wall - clr, " mm"));
+
+// Foot screws must clear the collar so their heads seat on the foot (M4 head Ø7).
+function to_socket(p) = bend_xy + (cos(tab_angle) > 0 ? [-p[0], p[1]] : p);
+for (p = concat(bp_motor_screws, bp_wheel_holes, bp_chassis_screws)) let(q = to_socket(p))
+    assert(max(abs(q[0]), abs(q[1])) >= outer/2 + 3.5, str("screw head at ", q, " runs into the collar"));
+// The red motor screws from the plate's CAD must be where the tab maths put them.
+for (i = [0, 1]) assert(min([for (q = arm_screws()) norm(q - to_socket(bp_motor_screws[i]))]) < 0.05,
+    "motor screws disagree with the plate CAD");

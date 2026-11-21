@@ -69,13 +69,20 @@ A(poly(ch, fill="url(#hatch)", fill_opacity="0.55", stroke="#8a6d3b", stroke_wid
 # symmetry (red) line
 r0, r1 = add(hB, mul(unit(add(u, w)), -30)), add(hB, mul(unit(add(u, w)), 30))
 A(f'<line x1="{P(r0)[0]:.1f}" y1="{P(r0)[1]:.1f}" x2="{P(r1)[0]:.1f}" y2="{P(r1)[1]:.1f}" stroke="#d00" stroke-width="2"/>')
-# socket footprint
-A(poly(tab, fill="#3fae4a", fill_opacity="0.18", stroke="#2a8a34", stroke_width="2.5", stroke_dasharray="9 5"))
+# socket footprint (v3): the whole bent-plate outline; the part over the chassis flat is stepped up
+A('<clipPath id="stepclip">' + poly(ch) + '</clipPath>')
+A(poly(outer, fill="#3fae4a", fill_opacity="0.22", stroke="#2a8a34", stroke_width="3"))
+A('<g clip-path="url(#stepclip)">' + poly(outer, fill="#1d6b26", fill_opacity="0.35", stroke="none") + '</g>')
 A(poly(col, fill="#3fae4a", fill_opacity="0.35", stroke="#1d6b26", stroke_width="3"))
 b = [add(add(beam_c, mul(perp(u), sy * 16)), mul(u, sx * 16)) for sx, sy in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
 A(poly(b, fill="none", stroke="#555", stroke_width="2.5"))
-for s in scr:
-    x, y = P(s); A(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{3.6*S:.1f}" fill="none" stroke="#c00" stroke-width="2.5"/>')
+blue = [add(add(hL, mul(w, -k)), mul(perp(w), s)) for k in (8, 16) for s in (-16, 16)] + \
+       [add(add(hR, mul(u, k)), mul(perp(u), s)) for k in (8, 16) for s in (-16, 16)]
+for s in blue:
+    assert min(math.dist(s, c) for c in hole_c) < 0.3, f"no plate hole at {s}"
+for pts, col_ in ((scr, "#c00"), (blue, "#1f4fd8")):
+    for s in pts:
+        x, y = P(s); A(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{3.6*S:.1f}" fill="none" stroke="{col_}" stroke-width="2.5"/>')
 # dimensions
 def dim(p, q, label, off):
     p2, q2 = add(p, off), add(q, off)
@@ -89,17 +96,17 @@ lab(add(hR, mul(u, 40)), "chassis plate", dy=-150, bold=True, color="#6b5326")
 lab(add(hR, mul(u, 40)), "(lies on top, covers", dy=-132, color="#6b5326")
 lab(add(hR, mul(u, 40)), "this end of the bent plate)", dy=-114, color="#6b5326")
 lab(beam_c, "beam", dy=-4, bold=True); lab(beam_c, "socket collar", dy=14, color="#1d6b26")
-lab(add(hL, mul(w, 4)), "tab", color="#2a8a34", bold=True)
+lab(add(hL, mul(w, 4)), "foot", color="#2a8a34", bold=True)
 lab(scr[1], "screw", dx=0, dy=-28, color="#c00"); lab(scr[0], "screw", dy=-28, color="#c00")
 lab(r0, "symmetry line (your red line)", dx=8, dy=18, anchor="start", color="#d00")
 lab(hR, "chassis-plate edge: through the Ø14 hole,", dx=0, dy=170, color="#6b5326")
 lab(hR, "along the middle of the two slots", dx=0, dy=188, color="#6b5326")
-A('<text x="20" y="30" font-size="19" font-weight="bold">Bent plate goBILDA 1108-0002-0003 (top plate of one arm), seen from above, to scale</text>')
+A('<text x="20" y="30" font-size="19" font-weight="bold">Beam socket v3 on the top bent plate (goBILDA 1108-0002-0003), seen from above, to scale</text>')
 rows = ["Grey: the bent plate, outline and holes from goBILDA's STEP. Dashed where the chassis plate covers it.",
         "Brown hatch: the chassis plate lying on top. Its edge crosses the inner arm through the Ø14 hole (your two oval slots, cut in half).",
         f"Dark green: socket collar ({collar} square), standing on the exposed plate from that edge toward the bend; beam (32 square) inside.",
-        f"Light green dashed: tab along the wheel arm (40 wide = the plate) to the two end-corner holes (red), {math.dist(*scr):.0f} mm apart.",
-        f"Beam centre to the screw line: {Dd:.1f} mm. Plate thickness {d['thickness']} mm."]
+        "Light green: the socket's foot = the bent plate's outline. Dark green: the part over the chassis flat, stepped up 2.5 mm.",
+        "Red: the two motor screws (lengthen). Blue: screws joining the plate to the flat (lengthen), and wheel-arm holes to punch through."]
 for i, t in enumerate(rows): A(f'<text x="20" y="{740 + i * 22}">{t}</text>')
 A('</svg>')
 print("\n".join(o))

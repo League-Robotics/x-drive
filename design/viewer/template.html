@@ -206,7 +206,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
   const GREEN = '#3fae4a', AMBER = '#e3a33a', ALU = '#c4c9cd', CTX = '#9aa3aa';
   const GROUPS = [
     { name: 'Printed: beam sockets', items: C.map(c => (
-      { id: 'socket_' + c, label: 'Socket, ' + corner[c], note: 'v2: on the top bent plate, tab to the end-corner screws', move: -0.3, meshes: [['socket_' + c, GREEN]] })) },
+      { id: 'socket_' + c, label: 'Socket, ' + corner[c], note: 'v3: foot = bent-plate outline, stepped onto the end flat; 10 screw holes', move: -0.3, meshes: [['socket_' + c, GREEN]] })) },
     { name: 'Printed: top brackets', items: C.map(c => (
       { id: 'top_' + c, label: 'Top bracket, ' + corner[c], note: 'Plug-only, ledge under the crossbar', meshes: [['top_' + c, GREEN]] })) },
     { name: 'Printed: shelf brackets', items: C.map(c => (
