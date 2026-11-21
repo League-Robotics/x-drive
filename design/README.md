@@ -67,6 +67,12 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
 - 2026-11-21: Shelf ledge left plain; holes drilled to suit whatever shelf is used (Eric).
 - 2026-11-21 (future, not planned yet): some brackets could be a metal-casting project. The bottom one
   would need the collar removed for that (Eric).
+- 2026-11-21: The bent motor plate is goBILDA **1108-0002-0003** (1108 Series Flat Pattern Bracket 2-3), 8 per robot:
+  a top and a bottom plate on each wheel arm (Eric). Outline from the STEP: `vendor/gobilda/1108-0002-0003.outline.json`.
+  Socket footprint: on the top bent plate, from the chassis-plate edge (through the inner arm's Ø14 hole) toward the bend
+  (`tools/bent_plate_svg.py`); waiting for Eric to confirm.
+- 2026-11-21: Chassis frame also uses goBILDA 1123-0043-0240 pattern plates (43 × 240) and two 1120-0011-0288
+  U-channels (288 mm) (Eric). STEPs in `vendor/gobilda/`. Frame photos to come (labelled "frame").
 - 2026-11-21: Frame has four verticals (front and back). About 8 brackets, about 2 shelves. Shelf material not chosen yet (Eric).
 
 ## Parts

@@ -165,19 +165,18 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
     </div>
 
     <div class="axes">
-      <b>x</b> to the robot's right; 0 is the centre<br>
-      <b>y</b> to the front; 0 is the centre<br>
-      <b>z</b> up; 0 is the bottom end of the verticals
+      <b>x</b> forward along the chassis rails; 0 is the centre<br>
+      <b>y</b> to the left; 0 is the centre<br>
+      <b>z</b> up; 0 is the underside of the rails
     </div>
 
     <div class="group">
       <div class="ghead"><h2>Status</h2></div>
       <div class="axes" style="font-family: var(--f-body, inherit); font-size: 12px;">
-        <b>Measured or from vendor CAD:</b> TETRIX 288 mm verticals, channel hole pattern, all printed-part sizes.<br>
-        <b>Guessed (grey in the list):</b> vertical spacing (268 × 268 mm centres), chassis, arms, wheels,
-        crossbar (goBILDA 1121 low-side 48 × 12, unconfirmed), socket tab sizes A–F.<br>
+        <b>From vendor CAD:</b> TETRIX verticals; goBILDA rails, end flats, bent plates. Socket position from the bent plate and the end-flat edge.<br>
+        <b>Guessed:</b> rail spacing (192 mm), end-flat overlap on the rails, motors, wheels, crossbars, bottom end flats.<br>
         <b>Shelf brackets:</b> plug-only on the left, open-back on the right, to compare. Top brackets are plug-only.<br>
-        <b>Open:</b> tab measurements A–F; the bent motor plate's goBILDA part number; shelf material; how the crossbar fixes to the vertical tops.
+        <b>Open:</b> rail spacing; bottom end flats; middle plate on standoffs (not drawn); crossbar part and fixing; shelf material.
       </div>
     </div>
   </aside>
@@ -203,25 +202,32 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
 (() => {
   // ---------- parts ----------
   const corner = { fl: 'front left', fr: 'front right', bl: 'back left', br: 'back right' };
-  const C = ['fl', 'fr', 'bl', 'br'];
+  const C = ['fl', 'fr', 'bl', 'br'];  // front = +x, left = +y
   const GREEN = '#3fae4a', AMBER = '#e3a33a', ALU = '#c4c9cd', CTX = '#9aa3aa';
   const GROUPS = [
     { name: 'Printed: beam sockets', items: C.map(c => (
-      { id: 'socket_' + c, label: 'Socket, ' + corner[c], note: 'v1 collar + tab on the arm; tab sizes guessed', move: -1, meshes: [['socket_' + c, GREEN]] })) },
+      { id: 'socket_' + c, label: 'Socket, ' + corner[c], note: 'v2: on the top bent plate, tab to the end-corner screws', move: -0.3, meshes: [['socket_' + c, GREEN]] })) },
     { name: 'Printed: top brackets', items: C.map(c => (
       { id: 'top_' + c, label: 'Top bracket, ' + corner[c], note: 'Plug-only, ledge under the crossbar', meshes: [['top_' + c, GREEN]] })) },
     { name: 'Printed: shelf brackets', items: C.map(c => (
       { id: 'shelfbr_' + c, label: 'Shelf bracket, ' + corner[c], note: c[1] === 'l' ? 'Plug-only version' : 'Open-back version', meshes: [['shelfbr_' + c, c[1] === 'l' ? GREEN : AMBER]] })) },
-    { name: 'Frame', items: [
+    { name: 'Frame (TETRIX)', items: [
       ...C.map(c => ({ id: 'vertical_' + c, label: 'Vertical, ' + corner[c], note: 'TETRIX MAX channel 288 mm (39068), open side inward', move: 1, meshes: [['vertical_' + c, ALU]] })),
-      { id: 'xbar_front', label: 'Crossbar, front', note: 'GUESS: goBILDA 1121 low-side 48 × 12, placeholder', move: 1.6, meshes: [['xbar_front', '#aeb6bd']] },
+      { id: 'xbar_front', label: 'Crossbar, front', note: 'GUESS: placeholder low-side U 48 × 12', move: 1.6, meshes: [['xbar_front', '#aeb6bd']] },
       { id: 'xbar_back', label: 'Crossbar, back', note: 'GUESS: as front', move: 1.6, meshes: [['xbar_back', '#aeb6bd']] },
       { id: 'shelf', label: 'Shelf', note: 'Placeholder plate; material not chosen', mode: 'ghost', move: 0.8, meshes: [['shelf', '#7fa7d6']] },
     ]},
-    { name: 'Chassis (context, guessed)', items: [
-      { id: 'chassis', label: 'Chassis', note: 'GUESS: block standing in for the goBILDA chassis', mode: 'ghost', move: -1.5, meshes: [['chassis', CTX]] },
-      ...C.map(c => ({ id: 'arm_' + c, label: 'Motor arm, ' + corner[c], note: 'GUESS: 48 wide, 45° out', mode: 'ghost', move: -1.5, meshes: [['arm_' + c, CTX]] })),
-      ...C.map(c => ({ id: 'wheel_' + c, label: 'Omni wheel, ' + corner[c], note: 'GUESS: 96 mm', mode: 'ghost', move: -1.5, meshes: [['wheel_' + c, '#3a3f44']] })),
+    { name: 'Chassis (goBILDA)', items: [
+      { id: 'rail_left', label: 'Rail, left', note: '1120-0011-0288 U-channel; spacing guessed', move: -1, meshes: [['rail_left', '#b9c0c6']] },
+      { id: 'rail_right', label: 'Rail, right', note: '1120-0011-0288 U-channel', move: -1, meshes: [['rail_right', '#b9c0c6']] },
+      { id: 'flat_front_top', label: 'End flat, front top', note: '1123-0043-0240; its edge sets the socket position', move: -0.6, meshes: [['flat_front_top', '#d2a86a']] },
+      { id: 'flat_back_top', label: 'End flat, back top', note: '1123-0043-0240', move: -0.6, meshes: [['flat_back_top', '#d2a86a']] },
+      { id: 'flat_front_bottom', label: 'End flat, front bottom', note: '1123-0043-0240 (guessed: mirror of the top)', move: -1.4, meshes: [['flat_front_bottom', '#d2a86a']] },
+      { id: 'flat_back_bottom', label: 'End flat, back bottom', note: '1123-0043-0240 (guessed)', move: -1.4, meshes: [['flat_back_bottom', '#d2a86a']] },
+      ...C.map(c => ({ id: 'bentT_' + c, label: 'Bent plate top, ' + corner[c], note: '1108-0002-0003', move: -0.6, meshes: [['bentT_' + c, '#9fb3c8']] })),
+      ...C.map(c => ({ id: 'bentB_' + c, label: 'Bent plate bottom, ' + corner[c], note: '1108-0002-0003', move: -1.4, meshes: [['bentB_' + c, '#9fb3c8']] })),
+      ...C.map(c => ({ id: 'motor_' + c, label: 'Motor, ' + corner[c], note: 'GUESS: Ø37 Yellow Jacket stand-in', mode: 'ghost', move: -1, meshes: [['motor_' + c, '#e6c229']] })),
+      ...C.map(c => ({ id: 'wheel_' + c, label: 'Omni wheel, ' + corner[c], note: 'GUESS: 96 mm stand-in', mode: 'ghost', move: -1, meshes: [['wheel_' + c, '#3a3f44']] })),
     ]},
   ];
   // keep only the parts this version has

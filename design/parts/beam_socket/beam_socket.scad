@@ -39,13 +39,20 @@ channel_len  = 288;      // [32, 96, 160, 288, 416] shorter for pictures
 
 side    = "left";       // [left, right]
 
-/* [Guessed] -- every one of these needs Eric's measurement (letters on the drawing) */
-tab_angle   = 45;       // GUESS (A): arm direction, degrees from channel +X (= robot front); 45 = diagonal front-left
-tab_w       = 48;       // GUESS (B): tab width = width of the arm top
-tab_len     = 100;      // GUESS (C): socket centre to the tab's far end, along the arm
-screw_dist  = 92;       // GUESS (D): socket centre to the line of the two arm screws
-screw_pitch = 32;       // GUESS (E): spacing between the two arm screws, across the arm
-tab_drop    = 0;        // GUESS (F): how far the arm top is BELOW the chassis top the socket stands on
+/* [From the bent plate, goBILDA 1108-0002-0003 STEP] (v2, 2026-11-21)
+   The socket stands on the TOP bent plate of a wheel arm. Its chassis-side face is on
+   the line through the inner arm's Ø14 hole, where the chassis end plate's edge is
+   (Eric, photo 091432); the beam centre is therefore 20.3 from that line, on the inner
+   arm's axis, 33.94 - 20.3 = 13.64 short of the bend hole. The tab runs from the bend
+   hole down the wheel arm (135° from the inner arm) to the arm's end. */
+tab_angle   = 45;       // wheel-arm direction in the channel frame: 45 or 135 (see frame.scad)
+bend_off    = 33.94 - (tx_outer/2 + 0.3 + 4);   // beam centre -> bend hole, along channel X (13.64)
+tab_w       = 40;       // plate width
+wheel_hole  = 33.94;    // bend hole -> wheel arm's Ø14 hole
+tab_len     = wheel_hole + 20;      // bend hole -> wheel arm end (53.94)
+screw_dist  = wheel_hole + 16;      // bend hole -> the two end-corner holes (49.94)
+screw_pitch = 32;       // end-corner holes, across the arm
+tab_drop    = 0;        // socket floor and tab both sit on the top bent plate
 
 /* [Our picks] */
 clr      = 0.3;         // PICK: gap per side between printed part and aluminium
@@ -91,13 +98,15 @@ module bolts() {
     }
 }
 
-// Along-the-arm frame: rotate so local +X runs out along the arm, from the socket centre.
-module along_arm() rotate([0, 0, tab_angle]) children();
+// Along-the-arm frame: origin at the bend hole, local +X down the wheel arm.
+// The bend is on the inner arm's axis (channel X), on the same side as the arm points.
+bend_xy = [bend_off * (cos(tab_angle) > 0 ? 1 : -1), 0];
+module along_arm() translate(bend_xy) rotate([0, 0, tab_angle]) children();
 
 // Screw positions (plan), for reuse by drawings.
 function arm_screws() = [for (s = [-1, 1])
-    [screw_dist * cos(tab_angle) - s * screw_pitch/2 * sin(tab_angle),
-     screw_dist * sin(tab_angle) + s * screw_pitch/2 * cos(tab_angle)]];
+    bend_xy + [screw_dist * cos(tab_angle) - s * screw_pitch/2 * sin(tab_angle),
+               screw_dist * sin(tab_angle) + s * screw_pitch/2 * cos(tab_angle)]];
 
 module tab() {
     // tab plate, top at z = -tab_drop; joined to the floor with a hull if it is lower
@@ -111,7 +120,8 @@ module tab() {
 module gusset() {
     // rib on the tab's centreline, from the collar out to short of the screws
     g_end  = screw_dist - head_d - 2;
-    g_edge = (outer/2) / max(abs(cos(tab_angle)), abs(sin(tab_angle))) - 1;  // collar edge along the arm
+    // distance from the bend hole to the collar's edge along the arm
+    g_edge = min((outer/2 - bend_off) / abs(cos(tab_angle)), (outer/2) / abs(sin(tab_angle))) - 1;
     along_arm() hull() {
         translate([g_edge, -gusset_t/2, -tab_drop]) cube([eps, gusset_t, gusset_h + tab_drop]);
         translate([g_end, -gusset_t/2, -tab_drop]) cube([eps, gusset_t, eps]);
@@ -135,8 +145,10 @@ module socket_body() {
 module socket() { if (side == "right") mirror([1, 0, 0]) socket_body(); else socket_body(); }
 
 assert(variant == "collar", "v1 is the collar variant (Eric, 2026-11-21)");
-assert(screw_dist + head_d/2 <= tab_len, "arm screws fall off the end of the tab");
-assert(screw_pitch/2 + head_d/2 <= tab_w/2, "arm screw heads hang off the side of the tab");
+assert(screw_dist + screw_d/2 + 1 <= tab_len, "arm screws fall off the end of the tab");
+assert(screw_pitch/2 + screw_d/2 + 1 <= tab_w/2, "arm screws fall off the side of the tab");
+echo(str("arm screws at ", arm_screws(), ", beam centre to screw line ",
+         norm(bend_xy + screw_dist * [cos(tab_angle), sin(tab_angle)])));
 
 module beam() { color("silver", 0.9) tetrix_channel(channel_len); }
 

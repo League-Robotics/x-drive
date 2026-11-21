@@ -26,9 +26,8 @@ S=../parts/beam_socket/beam_socket.scad
 B=../parts/shelf_bracket/shelf_bracket.scad
 A='-D part="assembly"'
 run stl_base/channel_288.stl $S -D 'part="assembly"' -D 'piece="channel"' -D channel_len=288
-for c in "fl left 45" "fr right 45" "bl left 135" "br right 135"; do
-  set -- $c
-  run stl_base/socket_$1.stl $S -D 'part="assembly"' -D 'piece="body"' -D "side=\"$2\"" -D tab_angle=$3
+for a in 45 135; do   # wheel arm to the front-left/back-right (45) or front-right/back-left (135)
+  run stl_base/socket_$a.stl $S -D 'part="assembly"' -D 'piece="body"' -D tab_angle=$a
 done
 for v in plug open_back; do
   run stl_base/bracket_$v.stl $B -D 'part="assembly"' -D 'piece="body"' -D at_z=0 -D "variant=\"$v\""
@@ -36,8 +35,8 @@ done
 
 # 2. every piece in place
 F=../assembly/frame.scad
-pieces="xbar_front xbar_back shelf chassis"
-for c in fl fr bl br; do pieces="$pieces vertical_$c socket_$c top_$c shelfbr_$c arm_$c wheel_$c"; done
+pieces="xbar_front xbar_back shelf rail_left rail_right flat_front_top flat_front_bottom flat_back_top flat_back_bottom"
+for c in fl fr bl br; do pieces="$pieces vertical_$c socket_$c top_$c shelfbr_$c bentT_$c bentB_$c motor_$c wheel_$c"; done
 for p in $pieces; do run stl/$p.stl $F -D "piece=\"$p\""; done
 
 # 3. pack

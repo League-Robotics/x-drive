@@ -10,7 +10,7 @@ import base64, json, os, struct, sys
 import numpy as np
 
 stl_dir, template, out_html = sys.argv[1:4]
-Q = 0.01                       # mm per step; int16 then reaches +-327 mm
+Q = 0.02                       # mm per step; int16 then reaches +-655 mm
 meshes, lo, hi = {}, [], []
 for f in sorted(os.listdir(stl_dir)):
     if not f.endswith('.stl'):
@@ -32,8 +32,8 @@ lo, hi = np.min(lo, 0), np.max(hi, 0)
 mid = (lo + hi) / 2
 title = 'X-Drive frame mock-up'
 view = {'variant': 'frame', 'title': title,
-        'sub': 'Four TETRIX verticals in beam sockets, top brackets under two crossbars, and shelf brackets carrying a shelf, on the chassis.',
-        'dims': ' × '.join(f'{d:.0f}' for d in hi - lo) + ' mm overall (W × D × H), frame spacing guessed',
+        'sub': 'goBILDA chassis with its eight bent plates, four TETRIX verticals in beam sockets on the top bent plates, top brackets under two crossbars, and shelf brackets carrying a shelf.',
+        'dims': ' × '.join(f'{d:.0f}' for d in hi - lo) + ' mm overall (L × W × H); rail spacing guessed',
         'target': [float(mid[0]), float(mid[1]), float(mid[2])],
         'span': float(max(hi - lo)), 'floor': float(lo[2]),
         'cut': {'x': [float(lo[0]), float(hi[0])], 'y': [float(lo[1]), float(hi[1])], 'z': [float(lo[2]), float(hi[2])]}}

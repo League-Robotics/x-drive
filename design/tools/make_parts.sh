@@ -14,8 +14,9 @@ stl() {  # scad out [-D ...]
 }
 
 echo "beam socket"
-for s in left right; do
-    stl parts/beam_socket/beam_socket.scad parts/beam_socket/stl/beam_socket_$s.stl -D 'part="print"' -D "side=\"$s\""
+# 45: front-left and back-right corners; 135: front-right and back-left (frame.scad)
+for a in 45 135; do
+    stl parts/beam_socket/beam_socket.scad parts/beam_socket/stl/beam_socket_$a.stl -D 'part="print"' -D tab_angle=$a
 done
 
 echo "shelf bracket"
