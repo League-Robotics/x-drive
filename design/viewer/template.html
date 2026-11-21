@@ -175,7 +175,8 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
       <div class="axes" style="font-family: var(--f-body, inherit); font-size: 12px;">
         <b>From vendor CAD:</b> TETRIX verticals; goBILDA rails, end flats, bent plates. Socket position from the bent plate and the end-flat edge.<br>
         <b>Guessed:</b> motors, wheels and crossbars (stand-ins). The rest follows the approved chassis drawing.<br>
-        <b>Shelf brackets:</b> plug-only on the left, open-back on the right, to compare. Top brackets are plug-only.<br>
+        <b>Shelf and top brackets:</b> plug-only v2 with tapped 6-32 holes.<br>
+        <b>Electronics:</b> hub size from REV; converter and battery holder sizes and all positions scaled off the photos (guesses).<br>
         <b>Open:</b> crossbar part and fixing; middle plate on standoffs (not drawn); shelf material.
       </div>
     </div>
@@ -206,11 +207,18 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
   const GREEN = '#3fae4a', AMBER = '#e3a33a', ALU = '#c4c9cd', CTX = '#9aa3aa';
   const GROUPS = [
     { name: 'Printed: beam sockets', items: C.map(c => (
-      { id: 'socket_' + c, label: 'Socket, ' + corner[c], note: 'v4: foot = bent-plate outline, steps up 5 mm over the rail + flat; 10 screw holes', move: -0.3, meshes: [['socket_' + c, GREEN]] })) },
+      { id: 'socket_' + c, label: 'Socket, ' + corner[c], note: c[0] === 'f' ? 'v4: foot = bent-plate outline, steps up 5 mm over the rail flange + top flat' : 'v4: steps up 2.5 mm, over the rail flange only (no top flat at the back)', move: -0.3, meshes: [['socket_' + c, GREEN]] })) },
     { name: 'Printed: top brackets', items: C.map(c => (
-      { id: 'top_' + c, label: 'Top bracket, ' + corner[c], note: 'Plug-only, ledge under the crossbar', meshes: [['top_' + c, GREEN]] })) },
+      { id: 'top_' + c, label: 'Top bracket, ' + corner[c], note: 'Plug-only v2 (tapped 6-32), ledge under the crossbar', meshes: [['top_' + c, GREEN]] })) },
     { name: 'Printed: shelf brackets', items: C.map(c => (
-      { id: 'shelfbr_' + c, label: 'Shelf bracket, ' + corner[c], note: c[1] === 'l' ? 'Plug-only version' : 'Open-back version', meshes: [['shelfbr_' + c, c[1] === 'l' ? GREEN : AMBER]] })) },
+      { id: 'shelfbr_' + c, label: 'Shelf bracket, ' + corner[c], note: 'Plug-only v2: two 6-32 screws per hole, threaded into tapered holes', meshes: [['shelfbr_' + c, GREEN]] })) },
+    { name: 'Electronics and power', items: [
+      { id: 'hub', label: 'Expansion hub', note: 'REV 143 × 103 (drawing) × 29.5; position GUESSED from photo 154312', move: 0.5, meshes: [['hub', '#e8682a']] },
+      { id: 'converter', label: 'Buck converter', note: 'GUESS: HN1802412, size scaled off the photo (no datasheet found)', move: 0.5, meshes: [['converter', '#a9b0b6']] },
+      { id: 'makita', label: 'Makita battery holder', note: 'GUESS: size and place scaled off the photo', move: 0.5, meshes: [['makita', '#1f7f86']] },
+      { id: 'switch_frame', label: 'Switch frame', note: 'Printed: on the left rail web, panel flush with the back end; 4 × 6-32 into tapered holes', move: 0.5, meshes: [['switch_frame', GREEN]] },
+      { id: 'switch', label: 'Power switch', note: 'Eric: body 20 × 33 × 21 (31 with spades), M12 bushing 10 long', move: 0.5, meshes: [['switch', '#7a4a2a']] },
+    ]},
     { name: 'Frame (TETRIX)', items: [
       ...C.map(c => ({ id: 'vertical_' + c, label: 'Vertical, ' + corner[c], note: 'TETRIX MAX channel 288 mm (39068), open side inward', move: 1, meshes: [['vertical_' + c, ALU]] })),
       { id: 'xbar_front', label: 'Crossbar, front', note: 'GUESS: placeholder low-side U 48 × 12', move: 1.6, meshes: [['xbar_front', '#aeb6bd']] },
@@ -220,8 +228,9 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
     { name: 'Chassis (goBILDA)', items: [
       { id: 'rail_left', label: 'Rail, left', note: '1120-0011-0288 U-channel, open side out', move: -1, meshes: [['rail_left', '#b9c0c6']] },
       { id: 'rail_right', label: 'Rail, right', note: '1120-0011-0288 U-channel, open side out', move: -1, meshes: [['rail_right', '#b9c0c6']] },
-      { id: 'flat_front', label: 'End flat, front', note: '1123-0048-0240; its end edges set the sockets', move: -0.6, meshes: [['flat_front', '#d2a86a']] },
-      { id: 'flat_back', label: 'End flat, back', note: '1123-0048-0240', move: -0.6, meshes: [['flat_back', '#d2a86a']] },
+      { id: 'flat_front', label: 'End flat, front top', note: '1123-0048-0240 on top of the rails; its end edges set the sockets', move: -0.6, meshes: [['flat_front', '#d2a86a']] },
+      { id: 'flat_front_bottom', label: 'End flat, front bottom', note: '1123-0048-0240 under the rails; the hub sits on it', move: -1.4, meshes: [['flat_front_bottom', '#d2a86a']] },
+      { id: 'flat_back', label: 'End flat, back', note: '1123-0048-0240 under the rails (none on top at the back)', move: -1.4, meshes: [['flat_back', '#d2a86a']] },
       ...C.map(c => ({ id: 'bentT_' + c, label: 'Bent plate top, ' + corner[c], note: '1108-0002-0003, inside the rail under its top flange', move: -0.6, meshes: [['bentT_' + c, '#9fb3c8']] })),
       ...C.map(c => ({ id: 'bentB_' + c, label: 'Bent plate bottom, ' + corner[c], note: '1108-0002-0003', move: -1.4, meshes: [['bentB_' + c, '#9fb3c8']] })),
       ...C.map(c => ({ id: 'motor_' + c, label: 'Motor, ' + corner[c], note: 'GUESS: Ø37 Yellow Jacket stand-in', mode: 'ghost', move: -1, meshes: [['motor_' + c, '#e6c229']] })),

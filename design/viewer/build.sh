@@ -29,13 +29,19 @@ run stl_base/channel_288.stl $S -D 'part="assembly"' -D 'piece="channel"' -D cha
 for a in 45 135; do   # wheel arm to the front-left/back-right (45) or front-right/back-left (135)
   run stl_base/socket_$a.stl $S -D 'part="assembly"' -D 'piece="body"' -D tab_angle=$a
 done
+for a in 45 135; do   # back sockets: only the rail flange on the bent plate, so a 2.5 mm step
+  run stl_base/socket_${a}_s25.stl $S -D 'part="assembly"' -D 'piece="body"' -D tab_angle=$a -D step_h=2.5
+done
+W=../parts/switch_frame/switch_frame.scad
+run stl_base/switch_frame.stl $W -D 'piece="frame"'
+run stl_base/switch_body.stl $W -D 'piece="switch"'
 for v in plug open_back; do
   run stl_base/bracket_$v.stl $B -D 'part="assembly"' -D 'piece="body"' -D at_z=0 -D "variant=\"$v\""
 done
 
 # 2. every piece in place
 F=../assembly/frame.scad
-pieces="xbar_front xbar_back shelf rail_left rail_right flat_front flat_back"
+pieces="xbar_front xbar_back shelf rail_left rail_right flat_front flat_front_bottom flat_back hub converter makita switch_frame switch"
 for c in fl fr bl br; do pieces="$pieces vertical_$c socket_$c top_$c shelfbr_$c bentT_$c bentB_$c motor_$c wheel_$c"; done
 for p in $pieces; do run stl/$p.stl $F -D "piece=\"$p\""; done
 

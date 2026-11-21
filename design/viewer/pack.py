@@ -32,7 +32,7 @@ lo, hi = np.min(lo, 0), np.max(hi, 0)
 mid = (lo + hi) / 2
 title = 'X-Drive frame mock-up'
 view = {'variant': 'frame', 'title': title,
-        'sub': 'goBILDA chassis with its eight bent plates, four TETRIX verticals in beam sockets on the top bent plates, top brackets under two crossbars, and shelf brackets carrying a shelf.',
+        'sub': 'goBILDA chassis with its eight bent plates, four TETRIX verticals in beam sockets on the top bent plates, top brackets under two crossbars, shelf brackets carrying a shelf, and the hub, converter, battery holder and power switch.',
         'dims': ' × '.join(f'{d:.0f}' for d in hi - lo) + ' mm overall (W × L × H)',
         'target': [float(mid[0]), float(mid[1]), float(mid[2])],
         'span': float(max(hi - lo)), 'floor': float(lo[2]),
