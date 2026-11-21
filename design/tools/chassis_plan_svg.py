@@ -1,6 +1,7 @@
 """Top-down dimensioned line drawing of the chassis, oriented like Eric's photo
-20261121-093648-Framedetail.jpg: the closed end of the U (the 1123 flat) at the TOP,
-open end at the bottom, seen from above. For review before the 3D model is changed.
+20261121-093648-Framedetail.jpg, seen from above. v2 (2026-11-21): Eric added a second
+flat, so the chassis is symmetric (a flat across each end); his measurements: channel
+288, outside 238, flat 48 wide, beam centres 240 front to back. For review before the 3D model is changed.
 Usage: python3 tools/chassis_plan_svg.py > scratch/chassis/plan.svg
 """
 import math, re
@@ -10,13 +11,14 @@ outline = arr('bp_outline'); holes = arr('bp_all_holes')
 ARM = 33.941
 
 # ---- numbers ----  (M = Eric measured, V = vendor CAD, G = our guess)
-ch_w, ch_len = 48, 288            # V: 1120-0011-0288
+ch_w, ch_len = 48, 288            # V: 1120-0011-0288; Eric measured 288
 outer = 238                       # M: outer faces of the two channels ("about 238")
-flat_len, flat_w = 240, 43        # V: 1123-0043-0240
+flat_len, flat_w = 240, 48        # M: Eric measured 48 wide (the 48 mm 1123 plate, not the 43)
 cx = outer / 2 - ch_w / 2         # channel centre x (95)
 y_end = ch_len / 2                # channel ends at +-144
-flat_y0 = y_end - flat_w          # G: flat flush with the channel ends
-arm_y = y_end - flat_w / 2        # G: inner arm centred under the flat (122.5)
+flat_y0 = y_end - flat_w          # flat flush with the channel ends (gives Eric's 240)
+arm_y = y_end - flat_w / 2        # inner arm centred under the flat -> 120
+assert abs(2 * arm_y - 240) < 0.01   # M: Eric measured beam centres 240 front to back
 hole_x = flat_len / 2             # flat's end edge = inner arm's Ø14 hole line (Eric, photo 091432)
 bend_x = hole_x + ARM
 collar = 40.6
@@ -70,7 +72,7 @@ A('<rect width="1200" height="1200" fill="#fff"/><defs>')
 for k, c in TAG.items():
     A(f'<marker id="a{k}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>')
 A('</defs>')
-A('<text x="20" y="32" font-size="20" font-weight="bold">Chassis, top view, as I read it (oriented like photo 093648) — for review</text>')
+A('<text x="20" y="32" font-size="20" font-weight="bold">Chassis, top view, v2 (oriented like photo 093648) — for review</text>')
 A('<text x="20" y="54" fill="#444">Dimensions in mm. <tspan fill="#0a7d2c">M</tspan> = you measured, <tspan fill="#1f4fd8">V</tspan> = vendor CAD, <tspan fill="#c00">G</tspan> = my guess from the photos.</text>')
 
 # centre lines
@@ -98,36 +100,38 @@ for sx in (-1, 1):
         wh = place((ARM * math.cos(math.radians(135)), ARM * math.sin(math.radians(135))), sx, sy)
         circ(wh, 7, fill="#fff", stroke="#24527a", stroke_width="1.2")
 # flat (V) on top at the closed end
-rect(-flat_len / 2, flat_y0, flat_len / 2, y_end, fill="#e8d6b4", fill_opacity="0.9", stroke="#6b5326", stroke_width="1.8")
-text((0, flat_y0 + flat_w / 2), "1123 flat 240 × 43, on top (closed end of the U)", dy=5, fill="#6b5326", font_size="13")
+for sy in (-1, 1):
+    y0, y1 = sorted((sy * flat_y0, sy * y_end))
+    rect(-flat_len / 2, y0, flat_len / 2, y1, fill="#e8d6b4", fill_opacity="0.9", stroke="#6b5326", stroke_width="1.8")
+    text((0, sy * (y_end - flat_w / 2)), "1123 flat 240 × 48, on top", dy=5, fill="#6b5326", font_size="13")
 # sockets (dashed)
 for sx in (-1, 1):
     for sy in (-1, 1):
         x0 = sx * hole_x; x1 = sx * (hole_x + collar)
         rect(min(x0, x1), sy * arm_y - collar / 2, max(x0, x1), sy * arm_y + collar / 2, fill="none", stroke="#1d6b26", stroke_width="2", stroke_dasharray="6 3")
         circ((sx * beam_x, sy * arm_y), 1.5, fill="#1d6b26")
-text((0, -y_end - 22), "open end of the U", fill="#444")
 
 # dimensions
-dim((-outer / 2, -y_end), (outer / 2, -y_end), f"{outer:g} outside the channels", 'M', off=(0, -40))
-dim((-cx, -y_end), (cx, -y_end), f"{2*cx:g} channel centres", 'G', off=(0, -62))
+dim((-outer / 2, -y_end), (outer / 2, -y_end), f"{outer:g} outside the channels", 'M', off=(0, -100))
+dim((-cx, -y_end), (cx, -y_end), f"{2*cx:g} channel centres (from 238 − 48)", 'M', off=(0, -122))
 dim((cx - ch_w / 2, 60), (cx + ch_w / 2, 60), f"{ch_w}", 'V', off=(0, 0), ext=False)
-dim((-cx + ch_w / 2, -y_end), (-cx + ch_w / 2, y_end), f"{ch_len} channel", "V", off=(28, 0))
+dim((-cx + ch_w / 2, -y_end), (-cx + ch_w / 2, y_end), f"{ch_len} channel", "M", off=(28, 0))
 dim((-flat_len / 2, y_end), (flat_len / 2, y_end), f"{flat_len} flat = Ø14-hole lines", 'V', off=(0, 30))
-dim((flat_len / 2, flat_y0), (flat_len / 2, y_end), f"{flat_w}", 'V', off=(12, 0))
+dim((-flat_len / 2, flat_y0), (-flat_len / 2, y_end), f"{flat_w} flat", 'M', off=(-150, 0))
+pw = [place(p, 1, -1) for p in ((10, -20), (10, 20))]
+dim(pw[0], pw[1], "40 bent plate", "V", off=(110, 0))
 dim((-bend_x, arm_y), (bend_x, arm_y), f"{2*bend_x:.1f} bend holes", 'V', off=(0, 95))
 dim((-beam_x, arm_y), (beam_x, arm_y), f"{2*beam_x:.1f} beam centres", 'V', off=(0, 72))
-dim((beam_x, -arm_y), (beam_x, arm_y), f"{2*arm_y:.0f} beam centres", 'G', off=(80, 0))
-dim((bend_x, arm_y), (bend_x, y_end), f"{y_end-arm_y:g}", 'G', off=(115, 0))
+dim((beam_x, -arm_y), (beam_x, arm_y), f"{2*arm_y:.0f} beam centres", 'M', off=(80, 0))
+dim((bend_x, arm_y), (bend_x, y_end), f"{y_end-arm_y:g}", 'V', off=(115, 0))
 # notes
 notes = [
- "How I read it:",
- "• The chassis is a U: two 1120 channels front to back, the 1123 flat across the top end only; the bottom end is open.",
- "• The bent plates' inner arms run ACROSS the robot (along the flat), wheel arms out at 45° to the four corners.",
- "• At the closed end the inner arm lies on the channel's top flange, under the flat; the flat's end crosses the Ø14 hole.",
- "• Sockets (green dashed) stand on the bent plate from that line outward, beam centred on the inner arm.",
- "Guesses to check: the flat is flush with the channel ends; the inner arms are centred under the flat (122.5 from the middle);",
- "the open end is a mirror of the closed end (same bent-plate position, no flat); wheels are stand-ins (96 Ø).",
+ "How I read it (v2):",
+ "• Two 1120 channels (288) front to back, 238 across their outsides; a 1123 flat (240 × 48) across EACH end, on top. Symmetric.",
+ "• At each corner the top bent plate's inner arm lies on the channel's top flange, under the flat, centred on it (24 from the end).",
+ "• The flat's ends cross the inner arms' Ø14 holes, so those holes are 240 apart. Wheel arms run out at 45° to the corners.",
+ "• Sockets (green dashed) stand on the bent plate from that line outward: beam centres 280.6 across, 240 front to back.",
+ "Still guessed: the wheels (96 Ø stand-ins). The flat is drawn flush with the channel ends, which matches your 240.",
 ]
 for i, t in enumerate(notes):
     A(f'<text x="20" y="{1030 + i * 21}" fill="#222" font-weight="{"bold" if i == 0 else "normal"}">{t}</text>')
