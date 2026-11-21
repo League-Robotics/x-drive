@@ -35,7 +35,7 @@ done
 
 # 2. every piece in place
 F=../assembly/frame.scad
-pieces="xbar_front xbar_back shelf rail_left rail_right flat_front_top flat_front_bottom flat_back_top flat_back_bottom"
+pieces="xbar_front xbar_back shelf rail_left rail_right flat_front flat_back"
 for c in fl fr bl br; do pieces="$pieces vertical_$c socket_$c top_$c shelfbr_$c bentT_$c bentB_$c motor_$c wheel_$c"; done
 for p in $pieces; do run stl/$p.stl $F -D "piece=\"$p\""; done
 

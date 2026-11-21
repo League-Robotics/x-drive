@@ -76,6 +76,11 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
   existing plate holes: the 2 motor screws at the wheel end and 4 screws joining the plate to the end flat
   (lengthen them), plus 4 wheel-arm holes to punch through. Generated plate data: `lib/gobilda_1108.scad`
   (`tools/make_1108_lib.py`), checked against the STEP's real holes.
+- 2026-11-21: Chassis drawing v2 approved (`tools/chassis_plan_svg.py`): two 1120-0011-0288 rails along y, 238 across
+  their outsides (M), open sides OUT; a 1123-0048-0240 flat (48 wide, M) across EACH end; beam centres 280.6 across,
+  240 front to back (M). Bent plates sit inside the rails (top one under the top flange); inner arms run across.
+- 2026-11-21: Socket v4: open side faces the flat's end edge, web faces the bend; the foot steps up 5 mm over the
+  rail flange + flat (two plates, Eric). One web bolt only (the other is under the gusset). frame.scad v3 to match.
 - 2026-11-21: Chassis frame also uses goBILDA 1123-0043-0240 pattern plates (43 × 240) and two 1120-0011-0288
   U-channels (288 mm) (Eric). STEPs in `vendor/gobilda/`. Frame photos to come (labelled "frame").
 - 2026-11-21: Frame has four verticals (front and back). About 8 brackets, about 2 shelves. Shelf material not chosen yet (Eric).

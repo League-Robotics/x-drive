@@ -47,7 +47,7 @@ side    = "left";       // [left, right]
    arm's axis, 33.94 - 20.3 = 13.64 short of the bend hole. The tab runs from the bend
    hole down the wheel arm (135° from the inner arm) to the arm's end. */
 tab_angle   = 45;       // wheel-arm direction in the channel frame: 45 or 135 (see frame.scad)
-bend_off    = 33.94 - (tx_outer/2 + 0.3 + 4);   // beam centre -> bend hole, along channel X (13.64)
+bend_off    = 33.94 - (tx_outer/2 + 0.3 + 4);   // beam centre -> bend hole, along channel +Y (13.64)
 tab_w       = 40;       // plate width
 wheel_hole  = 33.94;    // bend hole -> wheel arm's Ø14 hole
 tab_len     = wheel_hole + 20;      // bend hole -> wheel arm end (53.94)
@@ -56,14 +56,14 @@ screw_pitch = 32;       // end-corner holes, across the arm
 tab_drop    = 0;        // socket floor and tab both sit on the top bent plate
 
 /* v3 (2026-11-21, Eric's annotated drawing): the foot IS the bent plate's outline.
-   Over the chassis end flat (the inner arm beyond the Ø14-hole line) it steps up by
-   the flat's thickness. Screws through the foot, all into existing plate holes:
+   Over the chassis (the inner arm beyond the Ø14-hole line) it steps up 5 mm: the
+   bent plate sits inside the channel, under its top flange, and the end flat is on top. Screws through the foot, all into existing plate holes:
      red  bp_motor_screws   - the two motor screws at the wheel arm's end (lengthen)
      blue bp_chassis_screws - the screws joining the plate to the end flat (lengthen)
      blue bp_wheel_holes    - wheel arm, bend-side corners (punch through)
-   Eric said the step is 2.3 mm; goBILDA's STEP says the flat is 2.5 mm. We use the
-   STEP value (a step 0.2 too high leaves a gap; too low would make the foot rock). */
-step_h      = bp_t;     // VENDOR: end flat thickness (Eric: "2.3")
+   (v3 used one plate, 2.5 mm; Eric corrected it to two plates, 5 mm.) */
+step_h      = 5;        // MEASURED (Eric, 2026-11-21): TWO plates lie on the bent plate there -
+                        // the channel's top flange and the end flat - so the foot steps up 5 mm
 
 /* [Our picks] */
 clr      = 0.3;         // PICK: gap per side between printed part and aluminium
@@ -84,7 +84,9 @@ $fn      = 64;
 // X-bolts run through both flanges at y=0; Y-bolts run through the web at x=+-8.
 // They are on different z so they never cross.
 x_bolts = [8, 24];      // z
-y_bolts = [[16, -8], [16, 8]];  // [z, x]
+// v4: only the web bolt on the side away from the gusset (the gusset leaves the collar
+// near the web's other bolt hole and would sit on its head).
+y_bolts = [[16, cos(tab_angle) > 0 ? -8 : 8]];  // [z, x]
 
 outer = tx_outer + 2*clr + 2*collar_t;
 
@@ -111,7 +113,10 @@ module bolts() {
 
 // Along-the-arm frame: origin at the bend hole, local +X down the wheel arm.
 // The bend is on the inner arm's axis (channel X), on the same side as the arm points.
-bend_xy = [bend_off * (cos(tab_angle) > 0 ? 1 : -1), 0];
+// v4 (chassis drawing v2, 2026-11-21): the vertical's OPEN side (-Y) faces the end flat's
+// edge and the robot's middle; the WEB (+Y) faces out toward the bend. So the inner arm
+// runs along channel Y: bend hole at +Y, wheel arm at tab_angle (45 or 135).
+bend_xy = [0, bend_off];
 module along_arm() translate(bend_xy) rotate([0, 0, tab_angle]) children();
 
 // Screw positions (plan), for reuse by drawings.
@@ -121,8 +126,8 @@ function arm_screws() = [for (s = [-1, 1])
 
 // The bent plate's frame placed in the socket frame: bend hole at bend_xy, inner arm
 // pointing back under the collar, wheel arm along tab_angle.
-module in_bend_frame() translate(bend_xy)
-    if (cos(tab_angle) > 0) rotate([0, 0, 180]) mirror([0, 1, 0]) children(); else children();
+module in_bend_frame() translate(bend_xy) rotate([0, 0, -90])
+    if (cos(tab_angle) > 0) children(); else mirror([0, 1, 0]) children();
 
 module foot() in_bend_frame() {
     // on the bent plate: from the bend up to the Ø14-hole line
@@ -130,7 +135,7 @@ module foot() in_bend_frame() {
         intersection() { polygon(bp_outline); translate([-200, -200]) square([200 + bp_arm, 400]); }
     // over the chassis end flat: stepped up by the flat's thickness
     translate([0, 0, -foot_t + step_h]) linear_extrude(foot_t)
-        intersection() { polygon(bp_outline); translate([bp_arm, -200]) square([200, 400]); }
+        intersection() { polygon(bp_outline); translate([bp_arm - 0.5, -200]) square([200, 400]); }  // 0.5 into the collar to fuse
 }
 
 module foot_screws() in_bend_frame()
@@ -141,7 +146,7 @@ module gusset() {
     // rib on the tab's centreline, from the collar out to short of the screws
     g_end  = screw_dist - head_d - 2;
     // distance from the bend hole to the collar's edge along the arm
-    g_edge = min((outer/2 - bend_off) / abs(cos(tab_angle)), (outer/2) / abs(sin(tab_angle))) - 1;
+    g_edge = min((outer/2) / abs(cos(tab_angle)), (outer/2 - bend_off) / abs(sin(tab_angle))) - 1;
     along_arm() hull() {
         translate([g_edge, -gusset_t/2, -tab_drop]) cube([eps, gusset_t, gusset_h + tab_drop]);
         translate([g_end, -gusset_t/2, -tab_drop]) cube([eps, gusset_t, eps]);
@@ -208,7 +213,7 @@ echo(str("socket outside ", variant == "collar" ? outer : "plug only", " mm, dep
          ", plug ", tx_outer - 2*tx_wall - 2*clr, " x ", tx_outer - tx_wall - clr, " mm"));
 
 // Foot screws must clear the collar so their heads seat on the foot (M4 head Ø7).
-function to_socket(p) = bend_xy + (cos(tab_angle) > 0 ? [-p[0], p[1]] : p);
+function to_socket(p) = bend_xy + (cos(tab_angle) > 0 ? [p[1], -p[0]] : [-p[1], -p[0]]);
 for (p = concat(bp_motor_screws, bp_wheel_holes, bp_chassis_screws)) let(q = to_socket(p))
     assert(max(abs(q[0]), abs(q[1])) >= outer/2 + 3.5, str("screw head at ", q, " runs into the collar"));
 // The red motor screws from the plate's CAD must be where the tab maths put them.

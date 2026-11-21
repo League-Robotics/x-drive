@@ -33,7 +33,7 @@ mid = (lo + hi) / 2
 title = 'X-Drive frame mock-up'
 view = {'variant': 'frame', 'title': title,
         'sub': 'goBILDA chassis with its eight bent plates, four TETRIX verticals in beam sockets on the top bent plates, top brackets under two crossbars, and shelf brackets carrying a shelf.',
-        'dims': ' × '.join(f'{d:.0f}' for d in hi - lo) + ' mm overall (L × W × H); rail spacing guessed',
+        'dims': ' × '.join(f'{d:.0f}' for d in hi - lo) + ' mm overall (W × L × H)',
         'target': [float(mid[0]), float(mid[1]), float(mid[2])],
         'span': float(max(hi - lo)), 'floor': float(lo[2]),
         'cut': {'x': [float(lo[0]), float(hi[0])], 'y': [float(lo[1]), float(hi[1])], 'z': [float(lo[2]), float(hi[2])]}}

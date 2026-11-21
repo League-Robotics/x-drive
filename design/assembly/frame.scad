@@ -1,115 +1,112 @@
 // Whole robot mock-up: goBILDA chassis, four TETRIX verticals in beam sockets,
 // top brackets under two crossbars, shelf brackets carrying one shelf.
-// MOCK-UP v2 (2026-11-21), from the "Frame" photos 092436-092516.
+// MOCK-UP v3 (2026-11-21), built to the chassis drawing v2 that Eric approved
+// (tools/chassis_plan_svg.py -> scratch/chassis/plan.svg).
 //
-// Chassis frame: origin on the floor-plane centre of the chassis channels' bottom
-// faces; x FORWARD along the two chassis channels, y to the LEFT, z UP.
+// Robot frame: origin at the chassis centre on the underside of the rails;
+// x to the RIGHT (across), y FORWARD (along the rails), z UP.
 //
-// Chassis as read from the photos (to be confirmed by Eric):
-//   - two goBILDA 1120-0011-0288 U-channels (48 x 48 x 288) along x at y = +-rail_y,
-//     open side down, web on top (z 45.5..48);
-//   - at each end, a goBILDA 1123-0043-0240 flat (43 x 240) across both channels, on
-//     top (z 48..50.5) and below (z -2.5..0), overlapping the channel ends;
-//   - each wheel arm is a pair of goBILDA 1108-0002-0003 bent plates (8 in all, Eric),
-//     top (z 45.5..48) and bottom (z 0..2.5), inner arm along x, tucked under the end
-//     flat, whose edge crosses the inner arm's Ø14 hole (Eric, photo 091432);
-//   - motor between the two bent plates along the wheel arm, wheel at the arm's end.
-// Verticals stand in the beam sockets on the TOP bent plates; open sides face across
-// the robot (toward y = 0), so the front pair carries the front crossbar along y.
+// Chassis (Eric's measurements M, vendor CAD V):
+//   - two goBILDA 1120-0011-0288 U-channels along y, 288 long (M), 238 across their
+//     outsides (M), open sides facing OUT (photo 093435): web vertical on the inner side,
+//     flanges top and bottom;
+//   - a goBILDA 1123-0048-0240 flat (240 x 48, M) across EACH end, on top of the rails,
+//     flush with the rail ends -> beam centres 240 front to back (M);
+//   - eight goBILDA 1108-0002-0003 bent plates: at each corner one inside the rail under
+//     its top flange, one on its bottom flange; inner arm along x, centred under the flat,
+//     its Ø14 hole on the flat's end edge; wheel arm out at 45°;
+//   - two plates lie on the top bent plate's inner end (rail flange + flat): the socket
+//     foot steps up 5 mm there (Eric).
 
 piece = "all";   // one named piece alone, for the viewer; see the bottom of the file
 
-/* [Measured / vendor CAD] */
-v_len    = 288;         // Eric: 11 5/16 in = TETRIX 288 mm
-ch_len   = 288;         // goBILDA 1120-0011-0288
-ch_h     = 48;
-plate_t  = 2.5;         // goBILDA plates
-flat_w   = 43;          // 1123-0043-0240
-flat_len = 240;
-bp_arm   = 33.94;       // 1108-0002-0003: bend Ø14 hole to each arm's Ø14 hole
-bp_end   = 20;          //                 arm's Ø14 hole to the arm's end
+/* [Measured (Eric) / vendor CAD] */
+v_len    = 288;         // M: verticals 11 5/16 in = TETRIX 288
+ch_len   = 288;         // M + V: 1120-0011-0288
+ch_w     = 48;          // V
+outer    = 238;         // M: outside faces of the two rails
+flat_len = 240;         // V
+flat_w   = 48;          // M: 1123-0048-0240
+t        = 2.5;         // V: goBILDA plate / channel wall
+bp_arm   = 33.94;       // V: 1108 bend hole to each arm's Ø14 hole
+bp_end   = 20;          // V: arm's Ø14 hole to the arm's end
+collar   = 40.6;        // beam_socket.scad outer
+floor_t  = 5;           // beam_socket.scad foot_t
 
-/* [Guessed] -- from the photos, not measured */
-rail_y   = 96;          // GUESS: channel centres +-96 (192 apart; the 240 flat spans both)
-overlap  = 19;          // GUESS: how far the end flat laps over the channel end
-motor_d  = 37;          // GUESS: Yellow Jacket gearmotor body
-motor_len = 130;        // GUESS
-wheel_d  = 96;          // GUESS: omni wheel
-wheel_w  = 38;          // GUESS
-xbar_w = 48; xbar_h = 12;   // GUESS: crossbar placeholder (low-side U)
+/* [Guessed] */
+motor_d  = 37;  motor_len = 130;   // GUESS: Yellow Jacket stand-in
+wheel_d  = 96;  wheel_w   = 38;    // GUESS: omni wheel stand-in
+xbar_w = 48; xbar_h = 12;          // GUESS: crossbar placeholder
 
 /* [Our picks] */
 top_at   = v_len - 48;  // top brackets: ledge flush with the vertical top
-shelf_at = 128;         // shelf bracket height, mock-up pick (16 mm step)
+shelf_at = 128;         // shelf bracket height (16 mm step)
 shelf_t  = 3;
 
 /* [Derived] */
-z_top    = ch_h;                           // top of channel web = top of top bent plate
-hole_x   = ch_len/2 - overlap + flat_w;    // Ø14 hole line = outer edge of the end flat (169)
-bend_x   = hole_x + bp_arm;                // bend hole (202.9)
-collar   = 40.6;                           // beam_socket.scad outer
-v_x      = hole_x + collar/2;              // vertical centre (189.3)
-floor_t  = 5;                              // beam_socket.scad foot_t
-v_z0     = z_top + floor_t;                // bottom of the verticals
-echo(str("verticals at x = +-", v_x, ", y = +-", rail_y, ", bottom z = ", v_z0));
-assert(hole_x - bp_end >= ch_len/2, "bent plate's inner arm runs into the channel end");
+rail_x   = outer/2 - ch_w/2;       // 95
+y_end    = ch_len/2;               // 144
+arm_y    = y_end - flat_w/2;       // 120: inner arm centred under the flat
+hole_x   = flat_len/2;             // 120: flat's end edge = inner arm's Ø14 hole
+bend_x   = hole_x + bp_arm;        // 153.94
+v_x      = hole_x + collar/2;      // 140.3: beam centre across
+z_flange = ch_w;                   // 48: top of the rails
+z_bp_top = z_flange - t;           // 45.5: top of the top bent plate (under the flange)
+v_z0     = z_bp_top + floor_t;     // 50.5: bottom end of the verticals
+assert(abs(2 * arm_y - 240) < 0.01, "beam centres front to back must be Eric's 240");
+echo(str("beam centres: x +-", v_x, ", y +-", arm_y, "; verticals from z = ", v_z0));
 
 V = "../vendor/gobilda/stl/";
 S = "../viewer/stl_base/";
-corners = [["fl", 1, 1], ["fr", 1, -1], ["bl", -1, 1], ["br", -1, -1]];   // name, sx (front +), sy (left +)
+// name, sx (+1 right), sy (+1 front)
+corners = [["fl", -1, 1], ["fr", 1, 1], ["bl", -1, -1], ["br", 1, -1]];
 
-// ---- goBILDA parts, re-oriented from their STEP frames ----
-module channel_1120() // STEP: x +-24, y 0..288 (length), z -45.5..2.5 (web on top)
-    multmatrix([[0, 1, 0, -ch_len/2], [1, 0, 0, 0], [0, 0, 1, 45.5], [0, 0, 0, 1]])
-        import(str(V, "1120-0011-0288.stl"));
-module flat_1123()    // STEP: x -24..-21.5 (thickness), y 0..240, z -43..0 -> lying flat, 43 along x from 0
-    multmatrix([[0, 0, 1, 43], [0, 1, 0, -120], [1, 0, 0, 24], [0, 0, 0, 1]]) import(str(V, "1123-0043-0240.stl"));
-module bent_plate()   // STEP: plate in XZ, y 0..2.5; bend hole (0, 21.648), arm hole (31.358, 8.659)
+// ---- goBILDA parts from their STEP frames ----
+module rail(sx)   // STEP: x +-24, y 0..288, z -45.5..2.5 (web on top, flanges down)
+    // rotate so the web is vertical on the inner side and the open side faces out
+    mirror([sx > 0 ? 1 : 0, 0, 0])
+        translate([-(rail_x + ch_w/2) + 45.5, -y_end, ch_w/2]) rotate([0, 90, 0]) import(str(V, "1120-0011-0288.stl"));
+module flat(sy)   // STEP: x -24..-21.5 (thickness), y 0..240 (length), z -48..0 (width)
+    multmatrix([[0, 1, 0, -flat_len/2], [0, 0, 1, (sy > 0 ? y_end : -y_end + flat_w)], [1, 0, 0, z_flange + 24], [0, 0, 0, 1]])
+        import(str(V, "1123-0048-0240.stl"));
+module bent_plate()   // STEP: plate in XZ; bend hole (0, 21.648); arm hole (31.358, 8.659)
     rotate([0, 0, -22.5]) translate([0, 21.648, 0]) rotate([90, 0, 0]) import(str(V, "1108-0002-0003.stl"));
-// local frame of bent_plate(): bend hole at origin, inner arm along +x, wheel arm at +135°.
-
-// Wheel-arm direction for a corner: out and sideways at 45°.
-function warm(c) = [c[1] * cos(45), c[2] * sin(45)];
+// bent_plate(): bend hole at origin, inner arm +x, wheel arm +135°, plate z 0..2.5.
 module at_bend(c, z) {
-    // inner arm must point back along -sx; wheel arm outward. Mirror when needed (the plate is symmetric).
-    translate([c[1] * bend_x, c[2] * rail_y, z]) rotate([0, 0, c[1] > 0 ? 180 : 0])
-        if (c[1] * c[2] > 0) mirror([0, 1, 0]) children(); else children();
+    sx = c[1]; sy = c[2];
+    translate([sx * bend_x, sy * arm_y, z])
+        if (sx > 0) rotate([0, 0, 180]) { if (sy > 0) mirror([0, 1, 0]) children(); else children(); }
+        else { if (sy > 0) children(); else mirror([0, 1, 0]) children(); }
 }
-
-module rails()  for (sy = [-1, 1]) translate([0, sy * rail_y, 0]) channel_1120();
-module end_flats(sx, top)
-    translate([sx > 0 ? ch_len/2 - overlap : -(ch_len/2 - overlap) - flat_w, 0, top ? z_top : -plate_t])
-        flat_1123();
-module bent(c, top) at_bend(c, top ? z_top - plate_t : 0) bent_plate();
+function warm(c) = [c[1] * cos(45), c[2] * sin(45)];
 module motor(c) {
-    w = warm(c); e = [c[1] * bend_x, c[2] * rail_y] + w * (bp_arm + bp_end);
-    translate([e[0], e[1], ch_h/2]) rotate([0, 0, atan2(w[1], w[0])]) rotate([0, -90, 0])
+    w = warm(c); e = [c[1] * bend_x, c[2] * arm_y] + w * (bp_arm + bp_end);
+    translate([e[0], e[1], ch_w/2]) rotate([0, 0, atan2(w[1], w[0])]) rotate([0, -90, 0])
         cylinder(d = motor_d, h = motor_len, $fn = 48);
 }
 module wheel(c) {
-    w = warm(c); e = [c[1] * bend_x, c[2] * rail_y] + w * (bp_arm + bp_end + 8 + wheel_w/2);
-    translate([e[0], e[1], ch_h/2]) rotate([0, 0, atan2(w[1], w[0])]) rotate([0, 90, 0])
+    w = warm(c); e = [c[1] * bend_x, c[2] * arm_y] + w * (bp_arm + bp_end + 8 + wheel_w/2);
+    translate([e[0], e[1], ch_w/2]) rotate([0, 0, atan2(w[1], w[0])]) rotate([0, 90, 0])
         cylinder(d = wheel_d, h = wheel_w, center = true, $fn = 64);
 }
 
-// ---- printed parts and the TETRIX frame (part STLs exported as mounted by viewer/build.sh) ----
-// channel frame -> chassis: web (+Y) outboard (sy), open side toward y = 0.
-module at_vertical(c, z = 0) translate([c[1] * v_x, c[2] * rail_y, v_z0 + z]) rotate([0, 0, c[2] > 0 ? 0 : 180]) children();
-function tab_angle(c) = c[1] * c[2] > 0 ? 45 : 135;
+// ---- printed parts and the TETRIX frame (exported as mounted by viewer/build.sh) ----
+// channel frame -> robot: web (+Y) faces out (sx); open side faces the robot's middle.
+module at_vertical(c, z = 0) translate([c[1] * v_x, c[2] * arm_y, v_z0 + z]) rotate([0, 0, c[1] > 0 ? -90 : 90]) children();
+function tab_angle(c) = c[1] * c[2] > 0 ? 135 : 45;
 module vertical(c)  at_vertical(c) import(str(S, "channel_288.stl"));
 module socket(c)    at_vertical(c) import(str(S, "socket_", tab_angle(c), ".stl"));
 module top_br(c)    at_vertical(c, top_at) import(str(S, "bracket_plug.stl"));
-module shelf_br(c)  at_vertical(c, shelf_at) import(str(S, c[2] > 0 ? "bracket_plug.stl" : "bracket_open_back.stl"));
-module crossbar(sx) {   // placeholder low-side U along y, open side down, on the vertical tops
-    L = 2 * rail_y + 32 + 2 * 8;
-    translate([sx * v_x - xbar_w/2, -L/2, v_z0 + v_len]) difference() {
-        cube([xbar_w, L, xbar_h]);
-        translate([2.5, -1, -1]) cube([xbar_w - 5, L + 2, xbar_h - 2.5 + 1]);
+module shelf_br(c)  at_vertical(c, shelf_at) import(str(S, c[1] < 0 ? "bracket_plug.stl" : "bracket_open_back.stl"));
+module crossbar(sy) {   // placeholder low-side U along x, open side down, on the vertical tops
+    L = 2 * v_x + 32 + 2 * 8;
+    translate([-L/2, sy * arm_y - xbar_w/2, v_z0 + v_len]) difference() {
+        cube([L, xbar_w, xbar_h]);
+        translate([-1, 2.5, -1]) cube([L + 2, xbar_w - 5, xbar_h - 2.5 + 1]);
     }
 }
-module shelf() {        // on the four shelf ledges (ledges reach 40 in from the open faces)
-    translate([-(v_x + 20), -(rail_y - 16), v_z0 + shelf_at + 48]) cube([2 * (v_x + 20), 2 * (rail_y - 16), shelf_t]);
-}
+module shelf()          // on the four shelf ledges, between the verticals' open faces
+    translate([-(v_x - 16), -(arm_y + 20), v_z0 + shelf_at + 48]) cube([2 * (v_x - 16), 2 * (arm_y + 20), shelf_t]);
 
 module pick(name) if (piece == "all" || piece == name) children();
 for (c = corners) {
@@ -117,15 +114,15 @@ for (c = corners) {
     pick(str("socket_", c[0]))   socket(c);
     pick(str("top_", c[0]))      top_br(c);
     pick(str("shelfbr_", c[0]))  shelf_br(c);
-    pick(str("bentT_", c[0]))    bent(c, true);
-    pick(str("bentB_", c[0]))    bent(c, false);
+    pick(str("bentT_", c[0]))    at_bend(c, z_bp_top - t) bent_plate();
+    pick(str("bentB_", c[0]))    at_bend(c, t) bent_plate();
     pick(str("motor_", c[0]))    motor(c);
     pick(str("wheel_", c[0]))    wheel(c);
 }
-pick("rail_left")   translate([0, rail_y, 0]) channel_1120();
-pick("rail_right")  translate([0, -rail_y, 0]) channel_1120();
-for (sx = [1, -1]) for (top = [true, false])
-    pick(str("flat_", sx > 0 ? "front" : "back", top ? "_top" : "_bottom")) end_flats(sx, top);
-pick("xbar_front") crossbar(1);
-pick("xbar_back")  crossbar(-1);
-pick("shelf")      shelf();
+pick("rail_left")   rail(-1);
+pick("rail_right")  rail(1);
+pick("flat_front")  flat(1);
+pick("flat_back")   flat(-1);
+pick("xbar_front")  crossbar(1);
+pick("xbar_back")   crossbar(-1);
+pick("shelf")       shelf();
