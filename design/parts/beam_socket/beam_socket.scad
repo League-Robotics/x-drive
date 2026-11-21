@@ -63,7 +63,9 @@ tab_drop    = 0;        // socket floor and tab both sit on the top bent plate
      blue bp_wheel_holes    - wheel arm, bend-side corners (punch through)
    (v3 used one plate, 2.5 mm; Eric corrected it to two plates, 5 mm.) */
 step_h      = 5;        // MEASURED (Eric, 2026-11-21): TWO plates lie on the bent plate there -
-                        // the channel's top flange and the end flat - so the foot steps up 5 mm
+                        // the channel's top flange and the end flat - so the foot steps up 5 mm.
+                        // 2026-11-21 (Eric): one end of the chassis is back to ONE plate there,
+                        // so that pair is printed with step_h = 2.5 (beam_socket_<angle>_step2.5.stl)
 
 /* [Our picks] */
 clr      = 0.3;         // PICK: gap per side between printed part and aluminium
