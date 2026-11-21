@@ -1,0 +1,77 @@
+# X-Drive robot: physical design
+
+Printed parts for the X-drive FTC robot. Follows the garage
+[CAD guidelines](http://robot-garage.home/cad-design-projects/guidelines).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `photos/` | Photos of the real robot. `python3 photos/server.py` serves a phone upload page on port 8765. Comparison pages: `python3 -m http.server 8772` from `design/`. |
+| `vendor/<brand>/*.STEP` | Official vendor CAD, downloaded unchanged. |
+| `vendor/<brand>/stl/` | STL conversions for OpenSCAD `import()`. Rebuild: `/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd tools/step_to_stl.py` |
+| `tools/` | Build scripts. |
+| `scratch/` | Renders and comparison pages (generated). |
+
+## Parts identified on the robot (2026-11-21)
+
+From photos `photos/beam1..5.jpg` (renamed by Eric from the first upload).
+
+| Photo | Part | Source of CAD |
+|---|---|---|
+| beam1, beam5 | **TETRIX MAX Channel** (Pitsco), 32 × 32 mm U-channel. Verticals are 288 mm (39068): Eric measured 11 5/16 in = 287.4 mm. | `vendor/tetrix/39065…39069_TXM-*Channel.STEP` ([Pitsco](https://www.pitsco.com/products/tetrix-channels)) |
+| beam2 | **goBILDA 1120 Series U-Channel** face (48 mm wide). Length not yet known. | `vendor/gobilda/1120-0005-0144.STEP` (5-hole, 144 mm, as pattern reference) ([goBILDA](https://www.gobilda.com/1120-series-u-channel-5-hole-144mm-length/)) |
+| beam4, beam3, 084000-Motorangle | **goBILDA Yellow Jacket 312 RPM planetary motor** (label visible), mounted on a bent plate with the goBILDA hole pattern. The bent plate's part number is not identified yet. | not downloaded yet |
+| beam4 | Omni wheel, double row of rollers. Brand and size are not identified yet. | not downloaded yet |
+
+Also downloaded for reference: goBILDA 1121 Low-Side U-Channel and 1143 Mini
+Low-Side U-Channel (5-hole). They were not seen in the photos.
+
+## Hole patterns (read from the vendor STEP files with FreeCAD, not measured)
+
+### TETRIX MAX channel
+- Outside 32 × 32 mm, wall 2.0 mm, open U. Pattern is the same on the top and both sides.
+- Along the centreline: Ø8.0 holes every 16 mm (first at 16 mm from the end) and
+  Ø3.7 holes every 16 mm between them (at 8, 24, 40 …).
+- At 16, 80, 144 … mm (every 64 mm): **8-hole "flower"**, 8 × Ø3.7 on a 16 mm PCD
+  (at 0°, 45°, 90° … around the Ø8 hole).
+- At 48, 112 … mm: **4-hole cross**, Ø3.7 at ±8 mm across the face (plus the centreline ones).
+- Ø4.0 holes 2 mm from each end, 14 mm off centre, on the sides.
+- Screws: TETRIX uses #6-32 socket head screws (Ø3.7 clearance).
+
+### goBILDA 1120 U-channel
+- Outside 48 × 48 mm, wall 2.5 mm.
+- Ø4.0 holes on an 8 mm grid; Ø14.0 bore holes every 24 mm on the centreline,
+  with slots and diagonal holes (16 mm PCD) round them.
+- Screws: M4 (goBILDA standard).
+
+## Decisions (dated)
+
+- 2026-11-21: Verticals are TETRIX 288 mm channel (Eric measured 11 5/16 in).
+- 2026-11-21: Beam socket uses the **collar** (v0 option A). Plug-only rejected.
+- 2026-11-21: The bent motor plate is a goBILDA part (Eric); part number still to find, better photo coming.
+- 2026-11-21: Socket foot = floor + tab along the top of the motor arm (Eric's clay, photo 083345).
+  Hold-down: reuse the two existing screws on top of the arm at the wheel end, lengthened by the tab
+  thickness (our proposal). It only needs to "not shift around"; it isn't knocked about much (Eric).
+  Bolting up through the floor under the beam is possible but hard; left out for now.
+- 2026-11-21: Shelf brackets clamp on the verticals (Eric's clay, photos 0848–0849).
+- 2026-11-21: Brackets must slide on from the side, not over the top, so one can be swapped with the frame built (Eric).
+  Print and try both: collar with the back cut off ("open_back") and plug only ("plug"). Eric thinks the plug alone is enough.
+  The ledge therefore comes off the channel's open side, so the verticals' open sides face into the frame.
+- 2026-11-21: Open side of every vertical faces across the robot to the opposite vertical; ledges point inward
+  (Eric; photo 085928-Bracket-top). Socket v1 corrected to match (web outboard; arm at channel +X+Y).
+- 2026-11-21: The same bracket also goes at the top of each vertical, under the crossbar (photo 085928).
+  The crossbar looks like a goBILDA 1121 Low-Side U-Channel (48 × 12), not yet confirmed.
+- 2026-11-21: Shelf ledge left plain; holes drilled to suit whatever shelf is used (Eric).
+- 2026-11-21 (future, not planned yet): some brackets could be a metal-casting project. The bottom one
+  would need the collar removed for that (Eric).
+- 2026-11-21: Frame has four verticals (front and back). About 8 brackets, about 2 shelves. Shelf material not chosen yet (Eric).
+
+## Parts
+
+| Part | File | Status |
+|---|---|---|
+| Beam socket | `parts/beam_socket/beam_socket.scad` | v1 concept; tab sizes guessed (A–F on `scratch/beam_socket/plan.svg`) |
+| Shelf bracket | `parts/shelf_bracket/shelf_bracket.scad` | v1: open_back and plug variants, STLs ready to try |
+
+Build all STLs and run the fit checks: `bash tools/make_parts.sh` (STLs go in `parts/*/stl/`).

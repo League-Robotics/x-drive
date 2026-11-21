@@ -1,0 +1,19 @@
+# dotconfig — assembled env files contain decrypted secrets
+.env
+.env.*
+!.env.example
+
+# OS / editor / Python
+.DS_Store
+__pycache__/
+*.pyc
+.vscode/
+
+# design: generated files, rebuilt by scripts
+#   bash design/tools/make_parts.sh            -> design/parts/*/stl/
+#   freecadcmd design/tools/step_to_stl.py     -> design/vendor/*/stl/
+design/scratch/
+design/parts/*/stl/
+design/vendor/*/stl/
+*.gcode
+*.gcode.3mf

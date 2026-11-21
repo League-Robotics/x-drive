@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Export print-ready STLs (print orientation) for every part, and run the fit checks.
+# Usage: bash tools/make_parts.sh
+set -euo pipefail
+cd "$(dirname "$0")/.."
+O=/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD
+TMP=$(mktemp -d)
+
+stl() {  # scad out [-D ...]
+    local scad=$1 out=$2; shift 2
+    mkdir -p "$(dirname "$out")"
+    "$O" --backend=manifold -o "$out" "$@" "$scad" 2>&1 | grep -E 'WARNING|ERROR|assert' || true
+    echo "  $out"
+}
+
+echo "beam socket"
+for s in left right; do
+    stl parts/beam_socket/beam_socket.scad parts/beam_socket/stl/beam_socket_$s.stl -D 'part="print"' -D "side=\"$s\""
+done
+
+echo "shelf bracket"
+for v in open_back plug; do
+    stl parts/shelf_bracket/shelf_bracket.scad parts/shelf_bracket/stl/shelf_bracket_$v.stl -D 'part="print"' -D "variant=\"$v\""
+    # side-insertion check: bracket must slide onto the channel through its open side
+    "$O" --backend=manifold -o "$TMP/sweep_$v.stl" -D 'part="sweep_check"' -D "variant=\"$v\"" \
+        parts/shelf_bracket/shelf_bracket.scad >/dev/null 2>&1 || true
+done
+/opt/homebrew/bin/uv run -q --with trimesh --with numpy --with scipy --with networkx python - "$TMP" <<'PY'
+import sys, os, glob, trimesh
+tmp = sys.argv[1]; bad = False
+for name in ["open_back", "plug"]:
+    f = os.path.join(tmp, f"sweep_{name}.stl")   # OpenSCAD writes nothing when the overlap is empty
+    v = trimesh.load(f).volume if os.path.exists(f) and os.path.getsize(f) else 0.0
+    ok = abs(v) < 0.05; bad |= not ok
+    print(f"  slide-in check {name}: overlap {v:.3f} mm3 {'OK' if ok else 'BLOCKED'}")
+for f in sorted(glob.glob("parts/*/stl/*.stl")):
+    m = trimesh.load(f)
+    print(f"  {f}: {m.volume/1000:.1f} cm3, {len(m.split())} body, watertight {m.is_watertight}, {m.extents.round(1).tolist()} mm")
+sys.exit(1 if bad else 0)
+PY
+rm -rf "$TMP"
