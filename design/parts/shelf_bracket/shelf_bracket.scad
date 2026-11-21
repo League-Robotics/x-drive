@@ -122,9 +122,14 @@ module bolt_rods() color("dimgray")
     for (z = x_bolts) translate([0, 0, z]) rotate([0, 90, 0])
         cylinder(d = 3, h = (variant == "plug" ? tx_outer : outer) + 8, center = true);
 
+piece = "all";          // [all, body, channel, bolts] one piece alone, for the 3D viewer
+
 if (part == "assembly") {
-    translate([0, 0, at_z]) { color("limegreen") bracket(); bolt_rods(); }
-    if (show_channel) color("silver", 0.9) tetrix_channel(channel_len);
+    translate([0, 0, at_z]) {
+        if (piece == "all" || piece == "body") color("limegreen") bracket();
+        if (piece == "all" || piece == "bolts") bolt_rods();
+    }
+    if ((piece == "all" && show_channel) || piece == "channel") color("silver", 0.9) tetrix_channel(channel_len);
 } else if (part == "print") {
     // upside down: ledge flat on the bed, body and gusset grow up
     translate([0, 0, sleeve_h]) rotate([180, 0, 0]) bracket();

@@ -17,3 +17,5 @@ design/parts/*/stl/
 design/vendor/*/stl/
 *.gcode
 *.gcode.3mf
+design/viewer/stl/
+design/viewer/stl_base/

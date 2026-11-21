@@ -156,12 +156,14 @@ for (b = y_bolts) assert((b[0] - 16) % 32 == 0 && abs(b[1]) == 8, "Y-bolt misses
 
 cutaway = false;        // cut away the -Y half at y = 0 to show the bolts and plug
 
+piece = "all";          // [all, body, channel, bolts] one piece alone, for the 3D viewer
+
 if (part == "assembly") {
     intersection() {
         union() {
-            color("limegreen") socket();
-            if (show_channel) beam();
-            bolt_rods();
+            if (piece == "all" || piece == "body") color("limegreen") socket();
+            if ((piece == "all" && show_channel) || piece == "channel") beam();
+            if (piece == "all" || piece == "bolts") bolt_rods();
         }
         if (cutaway) translate([-200, 0, -50]) cube(400);
         else translate([-200, -200, -50]) cube(1000);

@@ -10,6 +10,8 @@ Printed parts for the X-drive FTC robot. Follows the garage
 | `photos/` | Photos of the real robot. `python3 photos/server.py` serves a phone upload page on port 8765. Comparison pages: `python3 -m http.server 8772` from `design/`. |
 | `vendor/<brand>/*.STEP` | Official vendor CAD, downloaded unchanged. |
 | `vendor/<brand>/stl/` | STL conversions for OpenSCAD `import()`. Rebuild: `/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd tools/step_to_stl.py` |
+| `assembly/frame.scad` | Whole frame mock-up: chassis (guessed), verticals, sockets, brackets, crossbars, shelf. |
+| `viewer/` | 3D viewer build (garage 3D Viewer Reference): `bash design/viewer/build.sh` writes `viewer/frame.html` at the repo root. Serve the repo root (`python3 -m http.server 8773`) and open http://127.0.0.1:8773/viewer/frame.html |
 | `tools/` | Build scripts. |
 | `scratch/` | Renders and comparison pages (generated). |
 
