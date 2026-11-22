@@ -35,13 +35,14 @@ done
 W=../parts/switch_frame/switch_frame.scad
 run stl_base/switch_frame.stl $W -D 'piece="frame"'
 run stl_base/switch_body.stl $W -D 'piece="switch"'
+run stl_base/lego_plate.stl ../parts/lego_plate/lego_plate.scad
 for v in plug open_back; do
   run stl_base/bracket_$v.stl $B -D 'part="assembly"' -D 'piece="body"' -D at_z=0 -D "variant=\"$v\""
 done
 
 # 2. every piece in place
 F=../assembly/frame.scad
-pieces="xbar_front xbar_back shelf rail_left rail_right flat_front flat_front_bottom flat_back hub converter makita switch_frame switch"
+pieces="xbar_front xbar_back shelf rail_left rail_right flat_front flat_front_bottom flat_back flat_mid lego_left lego_right hub converter makita switch_frame switch"
 for c in fl fr bl br; do pieces="$pieces vertical_$c socket_$c top_$c shelfbr_$c bentT_$c bentB_$c motor_$c wheel_$c"; done
 for p in $pieces; do run stl/$p.stl $F -D "piece=\"$p\""; done
 

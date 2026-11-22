@@ -23,6 +23,10 @@
 //   control/expansion hub at the front between the flats; buck converter behind it on the
 //   left; Makita battery holder at the back; power switch in its printed frame on the
 //   left rail's web at the back end.
+// LEGO deck (v5, 2026-11-22): a second 1123 flat on top of the rails near the middle,
+//   its back edge 152 (19 LEGO units) behind the front edge of the top front flat; two
+//   11 x 19 LEGO Technic plates side by side on the two top flats, front edge flush with
+//   the robot's front.
 
 piece = "all";   // one named piece alone, for the viewer; see the bottom of the file
 
@@ -80,6 +84,11 @@ module rail(sx)   // STEP: x +-24, y 0..288, z -45.5..2.5 (web on top, flanges d
     // rotate so the web is vertical on the inner side and the open side faces out
     mirror([sx > 0 ? 1 : 0, 0, 0])
         translate([-(rail_x + ch_w/2) + 45.5, -y_end, ch_w/2]) rotate([0, 90, 0]) import(str(V, "1120-0011-0288.stl"));
+lego_u  = 8;                        // V: LEGO pitch
+lego    = [11 * lego_u, 19 * lego_u, 7.8];   // 88 x 152; thickness GUESS (lego_plate.scad)
+mid_back = y_end - 19 * lego_u;     // -8: back edge of the middle flat (Eric: 19 units)
+module flat_mid() translate([0, mid_back + flat_w - y_end, 0]) flat(1);   // same as the top front flat, slid back
+module lego_plate(sx) translate([sx > 0 ? 0 : -lego[0], y_end - lego[1], z_flange + t]) import(str(S, "lego_plate.stl"));
 module flat(sy, z0 = z_flange)   // STEP: x -24..-21.5 (thickness), y 0..240 (length), z -45.5..2.5 (width)
     // (fixed 2026-11-21: the width runs -45.5..2.5, not -48..0; the flats sat 2.5 mm off the rail ends)
     multmatrix([[0, 1, 0, -flat_len/2], [0, 0, 1, (sy > 0 ? y_end : -y_end + flat_w) - 2.5], [1, 0, 0, z0 + 24], [0, 0, 0, 1]])
@@ -152,6 +161,9 @@ pick("rail_right")  rail(1);
 pick("flat_front")  flat(1);
 pick("flat_front_bottom") flat(1, -t);
 pick("flat_back")   flat(-1, -t);
+pick("flat_mid")    flat_mid();
+pick("lego_left")   lego_plate(-1);
+pick("lego_right")  lego_plate(1);
 pick("hub")         hub();
 pick("converter")   converter();
 pick("makita")      makita();

@@ -212,6 +212,10 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
       { id: 'top_' + c, label: 'Top bracket, ' + corner[c], note: 'Plug-only v2 (tapped 6-32), ledge under the crossbar', meshes: [['top_' + c, GREEN]] })) },
     { name: 'Printed: shelf brackets', items: C.map(c => (
       { id: 'shelfbr_' + c, label: 'Shelf bracket, ' + corner[c], note: 'Plug-only v2: two 6-32 screws per hole, threaded into tapered holes', meshes: [['shelfbr_' + c, GREEN]] })) },
+    { name: 'LEGO deck', items: [
+      { id: 'lego_left', label: 'LEGO plate, left', note: '11 × 19 Technic plate (88 × 152), on the two top flats, flush with the front; thickness 7.8 GUESS', move: 0.8, meshes: [['lego_left', '#d8312a']] },
+      { id: 'lego_right', label: 'LEGO plate, right', note: 'as left', move: 0.8, meshes: [['lego_right', '#d8312a']] },
+    ]},
     { name: 'Electronics and power', items: [
       { id: 'hub', label: 'Expansion hub', note: 'REV 143 × 103 (drawing) × 29.5; position GUESSED from photo 154312', move: 0.5, meshes: [['hub', '#e8682a']] },
       { id: 'converter', label: 'Buck converter', note: 'GUESS: HN1802412, size scaled off the photo (no datasheet found)', move: 0.5, meshes: [['converter', '#a9b0b6']] },
@@ -230,6 +234,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
       { id: 'rail_right', label: 'Rail, right', note: '1120-0011-0288 U-channel, open side out', move: -1, meshes: [['rail_right', '#b9c0c6']] },
       { id: 'flat_front', label: 'End flat, front top', note: '1123-0048-0240 on top of the rails; its end edges set the sockets', move: -0.6, meshes: [['flat_front', '#d2a86a']] },
       { id: 'flat_front_bottom', label: 'End flat, front bottom', note: '1123-0048-0240 under the rails; the hub sits on it', move: -1.4, meshes: [['flat_front_bottom', '#d2a86a']] },
+      { id: 'flat_mid', label: 'End flat, middle', note: '1123-0048-0240 on top of the rails; back edge 152 (19 LEGO units) behind the front edge', move: -0.6, meshes: [['flat_mid', '#d2a86a']] },
       { id: 'flat_back', label: 'End flat, back', note: '1123-0048-0240 under the rails (none on top at the back)', move: -1.4, meshes: [['flat_back', '#d2a86a']] },
       ...C.map(c => ({ id: 'bentT_' + c, label: 'Bent plate top, ' + corner[c], note: '1108-0002-0003, inside the rail under its top flange', move: -0.6, meshes: [['bentT_' + c, '#9fb3c8']] })),
       ...C.map(c => ({ id: 'bentB_' + c, label: 'Bent plate bottom, ' + corner[c], note: '1108-0002-0003', move: -1.4, meshes: [['bentB_' + c, '#9fb3c8']] })),
