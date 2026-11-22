@@ -80,8 +80,9 @@ module rail(sx)   // STEP: x +-24, y 0..288, z -45.5..2.5 (web on top, flanges d
     // rotate so the web is vertical on the inner side and the open side faces out
     mirror([sx > 0 ? 1 : 0, 0, 0])
         translate([-(rail_x + ch_w/2) + 45.5, -y_end, ch_w/2]) rotate([0, 90, 0]) import(str(V, "1120-0011-0288.stl"));
-module flat(sy, z0 = z_flange)   // STEP: x -24..-21.5 (thickness), y 0..240 (length), z -48..0 (width)
-    multmatrix([[0, 1, 0, -flat_len/2], [0, 0, 1, (sy > 0 ? y_end : -y_end + flat_w)], [1, 0, 0, z0 + 24], [0, 0, 0, 1]])
+module flat(sy, z0 = z_flange)   // STEP: x -24..-21.5 (thickness), y 0..240 (length), z -45.5..2.5 (width)
+    // (fixed 2026-11-21: the width runs -45.5..2.5, not -48..0; the flats sat 2.5 mm off the rail ends)
+    multmatrix([[0, 1, 0, -flat_len/2], [0, 0, 1, (sy > 0 ? y_end : -y_end + flat_w) - 2.5], [1, 0, 0, z0 + 24], [0, 0, 0, 1]])
         import(str(V, "1123-0048-0240.stl"));
 module bent_plate()   // STEP: plate in XZ; bend hole (0, 21.648); arm hole (31.358, 8.659)
     rotate([0, 0, -22.5]) translate([0, 21.648, 0]) rotate([90, 0, 0]) import(str(V, "1108-0002-0003.stl"));

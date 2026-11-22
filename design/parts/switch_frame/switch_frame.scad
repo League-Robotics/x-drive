@@ -2,11 +2,12 @@
 // web, at the BACK end, by the battery (photos 20261121-1543*-Model-update.jpg).
 // The switch slides in from the open inner end, its threaded bushing goes through the
 // end panel and takes its nut on the outside. The four walls run the full depth so they
-// cover the spade terminals. Pads hold the frame a little off the aluminium.
-// The frame screws to the rail with 6-32 screws from inside the U, through the web's
-// Ø4 holes, threaded into tapered holes in the plastic (as on the shelf bracket v2).
-//
-// v1 (2026-11-21).
+// cover the spade terminals. It stands 2 mm off the rail's web.
+// v2 (2026-11-21): the frame sits on the BACK END FLAT (1123, under the rails) and
+// screws to it FROM UNDERNEATH: 6-32 screws up through the flat's holes into tapered
+// holes in the frame's floor (as on the shelf bracket v2). Flip the robot to reach them.
+// (v1 screwed through the rail web from inside the U, where the bent plates, motor
+// screws and socket leave no room for a driver. Eric: "There's nowhere, dude.")
 //
 // Frame (local): X from the web's inner face toward the robot's middle, Y from the
 // robot's back end into the robot (Y = 0 is the outside face of the panel, flush with
@@ -24,22 +25,22 @@ bush_d   = 12;        // M: threaded bushing (looks like M12)
 bush_h   = 10;        // M: threaded section length
 rail_h   = 48;        // V: goBILDA 1120 channel
 
-/* [goBILDA 1120 web holes, from the STEP] */
-// Ø4 holes 16 mm either side of the web centreline, 8 and 16 mm from the channel end
-holes = [for (y = [8, 16]) for (z = [rail_h/2 - 16, rail_h/2 + 16]) [y, z]];
+/* [goBILDA 1123-0048-0240 back flat holes under the frame, from the STEP] */
+// [X, Y] in this part's frame (robot x + 71, robot y + 144). Ø4 / Ø4.5 holes and one
+// slot (X = 23, along Y from Y = 6 to 14.7: the screw goes anywhere in it).
+holes = [[7, 8], [23, 10], [7.24, 32.23], [14.77, 32.23]];
 
 /* [Our picks] */
 clr      = 0.3;       // PICK: gap round the switch body
-gap      = 2;         // PICK: frame stands this far off the web (pads)
-web_wall = 7;         // PICK: wall against the web, thick enough to take the screws
+gap      = 2;         // PICK: frame stands this far off the web
+web_wall = 2.5;       // PICK
 wall     = 2.5;       // PICK: other walls
 panel_t  = 3;         // PICK: end panel; leaves 7 mm of bushing for washer + nut
 back_room = 4;        // PICK: wall runs this far past the spade tips
 bush_clr = 0.5;       // PICK: bushing hole Ø12.5
-pad_d    = 9;
 tap_d_face = 3.3;     // 6-32 major diameter at the face (as the shelf bracket)
-tap_d_end  = 2.0;     // PICK: at the bottom of the hole
-tap_depth  = 6;       // PICK: into the web wall (leaves 1 mm to the cavity)
+tap_d_end  = 2.0;     // PICK: at the top of the hole
+tap_depth  = 6.5;     // PICK: up into the floor (6-32 x 5/16: 7.9 - 2.5 flat = 5.4 in plastic)
 $fn = 48;
 
 cav_w = sw_w + 2*clr;
@@ -47,26 +48,24 @@ cav_h = sw_h + 2*clr;
 len_  = panel_t + sw_d_all + back_room;           // frame depth along Y
 x_cav = gap + web_wall;                             // cavity starts here
 x_out = x_cav + cav_w + wall;                       // outer face
-z_lo  = rail_h/2 - cav_h/2 - wall;                  // centred top to bottom on the rail
+z_lo  = 0;                                          // floor sits on the back flat (top at z = 0)
 z_hi  = rail_h/2 + cav_h/2 + wall;
 sw_cx = x_cav + cav_w/2;                            // switch centre
 
-assert(z_lo > 0 && z_hi < rail_h, "frame taller than the rail");
-for (h = holes) assert(h[1] > z_lo + tap_d_face/2 && h[1] < z_hi - tap_d_face/2, "screw misses the web wall");
-assert(tap_depth < web_wall - 0.5, "screw hole breaks into the switch cavity");
+floor_t = rail_h/2 - cav_h/2;                       // 7.2: the switch stays centred on the rail
+assert(z_hi < rail_h, "frame taller than the rail");
+assert(tap_depth < floor_t - 0.5, "screw hole breaks into the switch cavity");
+for (h = holes) assert(h[0] - tap_d_face/2 > gap && h[0] + tap_d_face/2 < x_out
+                       && h[1] - tap_d_face/2 > 0 && h[1] + tap_d_face/2 < len_, "screw misses the floor");
 
 module frame() difference() {
-    union() {
-        translate([gap, 0, z_lo]) cube([x_out - gap, len_, z_hi - z_lo]);
-        for (h = holes) translate([0, h[0], h[1]]) rotate([0, 90, 0]) cylinder(d = pad_d, h = gap + 0.01);
-    }
+    translate([gap, 0, z_lo]) cube([x_out - gap, len_, z_hi - z_lo]);
     // switch cavity, open at the inner end
     translate([x_cav, panel_t, rail_h/2 - cav_h/2]) cube([cav_w, len_, cav_h]);
     // bushing hole through the panel
     translate([sw_cx, -1, rail_h/2]) rotate([-90, 0, 0]) cylinder(d = bush_d + bush_clr, h = panel_t + 2);
-    // tapered screw holes from the web side
-    for (h = holes) translate([-0.01, h[0], h[1]]) rotate([0, 90, 0])
-        cylinder(d1 = tap_d_face, d2 = tap_d_end, h = gap + tap_depth);
+    // tapered screw holes up from the bottom
+    for (h = holes) translate([h[0], h[1], -0.01]) cylinder(d1 = tap_d_face, d2 = tap_d_end, h = tap_depth);
 }
 
 module switch_body() {   // stand-in, for the pictures
