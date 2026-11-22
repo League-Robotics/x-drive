@@ -213,7 +213,9 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
     { name: 'Printed: shelf brackets', items: C.map(c => (
       { id: 'shelfbr_' + c, label: 'Shelf bracket, ' + corner[c], note: 'Plug-only v2: two 6-32 screws per hole, threaded into tapered holes', meshes: [['shelfbr_' + c, GREEN]] })) },
     { name: 'LEGO deck', items: [
-      { id: 'lego_left', label: 'LEGO plate, left', note: '11 × 19 Technic plate (88 × 152), on the two top flats, flush with the front; thickness 7.8 GUESS', move: 0.8, meshes: [['lego_left', '#d8312a']] },
+      ...[['fl','front left'],['fr','front right'],['ml','middle left'],['mr','middle right']].map(([k, l]) => (
+        { id: 'adapt_' + k, label: 'LEGO adapter, ' + l, note: 'Printed 88 × 48 × 8: 4 × M4 cap screws sunk in, to the flat; Technic pin holes on top', move: 0.4, meshes: [['adapt_' + k, GREEN]] })),
+      { id: 'lego_left', label: 'LEGO plate, left', note: '11 × 19 Technic plate (88 × 152), pinned to the adapters, flush with the front; thickness 7.8 GUESS', move: 0.8, meshes: [['lego_left', '#d8312a']] },
       { id: 'lego_right', label: 'LEGO plate, right', note: 'as left', move: 0.8, meshes: [['lego_right', '#d8312a']] },
     ]},
     { name: 'Electronics and power', items: [
