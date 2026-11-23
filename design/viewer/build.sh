@@ -49,3 +49,4 @@ for p in $pieces; do run stl/$p.stl $F -D "piece=\"$p\""; done
 
 # 3. pack
 /opt/homebrew/bin/uv run -q --with numpy python pack.py stl template.html "$out/frame.html"
+bash build_lidar.sh   # the lidar pavilion page (cwd is this folder)

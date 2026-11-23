@@ -84,6 +84,11 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
 - 2026-11-21: Chassis frame also uses goBILDA 1123-0043-0240 pattern plates (43 × 240) and two 1120-0011-0288
   U-channels (288 mm) (Eric). STEPs in `vendor/gobilda/`. Frame photos to come (labelled "frame").
 - 2026-11-21: Frame has four verticals (front and back). About 8 brackets, about 2 shelves. Shelf material not chosen yet (Eric).
+- 2026-11-22: Lidar is a Slamtec RPLIDAR C1 (datasheet v1.1 fig. 4-1: base 55.6 sq, 41.3 tall, 4 x M2.5 on a 43 square,
+  max 4 mm into the lidar, scan plane 29.8 above its bottom). Eric: a base plate bigger than the lidar, lidar screwed on from
+  below, plate bolted down from the top (LEGO-spaced, holes chosen later); a 9 x 9 LEGO-unit deck above it for Wi-Fi
+  antennas on very narrow fins (0.5 to 1 mm) lined up with the lidar's axis. v1: 11 x 11 base, 4 diagonal fins 0.8 thick
+  for +-6 around the scan plane and 3 thick elsewhere; pavilion is a separate print, 2 x 6-32 per foot up from under the base.
 
 ## Parts
 
@@ -91,5 +96,6 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
 |---|---|---|
 | Beam socket | `parts/beam_socket/beam_socket.scad` | v1 concept; tab sizes guessed (A–F on `scratch/beam_socket/plan.svg`) |
 | Shelf bracket | `parts/shelf_bracket/shelf_bracket.scad` | v1: open_back and plug variants, STLs ready to try |
+| Lidar pavilion | `parts/lidar_mount/lidar_mount.scad` | v1 for review: base plate + pavilion (two prints). Viewer: `viewer/lidar.html` |
 
 Build all STLs and run the fit checks: `bash tools/make_parts.sh` (STLs go in `parts/*/stl/`).

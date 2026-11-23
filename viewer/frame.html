@@ -125,6 +125,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
       <nav class="nav" aria-label="Pages">
         <a href="../design/README.md">Design notes</a>
         <a href="frame.html" id="nav-frame">Frame mock-up</a>
+        <a href="lidar.html" id="nav-lidar">Lidar pavilion</a>
       </nav>
       <h1 id="title"></h1>
       <p class="sub" id="sub"></p>
@@ -164,7 +165,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
       </div>
     </div>
 
-    <div class="axes">
+    <div class="axes" id="axes">
       <b>x</b> to the right (across); 0 is the centre<br>
       <b>y</b> forward along the rails; 0 is the centre<br>
       <b>z</b> up; 0 is the underside of the rails
@@ -172,7 +173,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
 
     <div class="group">
       <div class="ghead"><h2>Status</h2></div>
-      <div class="axes" style="font-family: var(--f-body, inherit); font-size: 12px;">
+      <div class="axes" id="status" style="font-family: var(--f-body, inherit); font-size: 12px;">
         <b>From vendor CAD:</b> TETRIX verticals; goBILDA rails, end flats, bent plates. Socket position from the bent plate and the end-flat edge.<br>
         <b>Guessed:</b> motors, wheels and crossbars (stand-ins). The rest follows the approved chassis drawing.<br>
         <b>Shelf and top brackets:</b> plug-only v2 with tapped 6-32 holes.<br>
@@ -205,7 +206,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
   const corner = { fl: 'front left', fr: 'front right', bl: 'back left', br: 'back right' };
   const C = ['fl', 'fr', 'bl', 'br'];  // front = +y, right = +x
   const GREEN = '#3fae4a', AMBER = '#e3a33a', ALU = '#c4c9cd', CTX = '#9aa3aa';
-  const GROUPS = [
+  const GROUPS = VIEW.groups || [
     { name: 'Printed: beam sockets', items: C.map(c => (
       { id: 'socket_' + c, label: 'Socket, ' + corner[c], note: c[0] === 'f' ? 'v4: foot = bent-plate outline, steps up 5 mm over the rail flange + top flat' : 'v4: steps up 2.5 mm, over the rail flange only (no top flat at the back)', move: -0.3, meshes: [['socket_' + c, GREEN]] })) },
     { name: 'Printed: top brackets', items: C.map(c => (
@@ -251,6 +252,8 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
   document.getElementById('title').textContent = VIEW.title;
   document.getElementById('sub').textContent = VIEW.sub;
   document.getElementById('dims').textContent = VIEW.dims;
+  if (VIEW.axes) document.getElementById('axes').innerHTML = VIEW.axes;      // per-page text, from pack.py's config
+  if (VIEW.status) document.getElementById('status').innerHTML = VIEW.status;
   document.getElementById('nav-' + VIEW.variant)?.setAttribute('aria-current', 'page');
   ITEMS.forEach(it => { it.def = it.mode || 'on'; it.mode = it.def; it.move = it.move || 0; });
 

@@ -19,3 +19,4 @@ design/vendor/*/stl/
 *.gcode.3mf
 design/viewer/stl/
 design/viewer/stl_base/
+design/viewer/stl_lidar/

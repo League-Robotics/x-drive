@@ -26,6 +26,10 @@ for v in open_back plug; do
     "$O" --backend=manifold -o "$TMP/sweep_$v.stl" -D 'part="sweep_check"' -D "variant=\"$v\"" \
         parts/shelf_bracket/shelf_bracket.scad >/dev/null 2>&1 || true
 done
+echo "lidar mount"
+for p in base pavilion; do   # pavilion comes out upside down, deck on the bed
+    stl parts/lidar_mount/lidar_mount.scad parts/lidar_mount/stl/lidar_$p.stl -D "piece=\"print_$p\""
+done
 /opt/homebrew/bin/uv run -q --with trimesh --with numpy --with scipy --with networkx python - "$TMP" <<'PY'
 import sys, os, glob, trimesh
 tmp = sys.argv[1]; bad = False
