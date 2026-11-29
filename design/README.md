@@ -89,6 +89,16 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
   below, plate bolted down from the top (LEGO-spaced, holes chosen later); a 9 x 9 LEGO-unit deck above it for Wi-Fi
   antennas on very narrow fins (0.5 to 1 mm) lined up with the lidar's axis. v1: 11 x 11 base, 4 diagonal fins 0.8 thick
   for +-6 around the scan plane and 3 thick elsewhere; pavilion is a separate print, 2 x 6-32 per foot up from under the base.
+- 2026-11-28: Lidar pavilion v2 (Eric, after the v1 print): LEGO holes are the Part Designer printed fits (wiki rule; copied
+  into `lib/lego_pd.scad`), plates one cell (7.6) thick, the cone on the TOP face. Both parts print upside down, so the M2.5
+  head pockets open upward (v1's were unsupported ceilings). Feet are glued, not screwed: one peg per foot in the base's
+  corner pin hole. Lidar screws are now M2.5 x 8. Section picture: `scratch/lidar_mount/section_holes.png`.
+- 2026-11-28: Lidar pavilion v3 (Eric): not glued either. Each foot is held by one LEGO 2L friction pin, through the base
+  pin hole at (+-32, +-32) into a blind Part Designer pin hole up into the foot. (+-40, +-40) was too far out: the flare
+  there is too thin for an 8-deep hole. Technic.scad vendored in `lib/Technic.scad/` (MIT) for the pin model.
+- 2026-11-28: Lidar pavilion v4 (Eric): four pin holes per foot, over the four base holes it covers ((+-32/+-40,
+  +-32/+-40)), 16 LEGO 2L friction pins in all. The foot is now a solid 15.2 square block, 9 tall (a pin depth + 1),
+  that then flares into the fin.
 
 ## Parts
 
@@ -96,6 +106,6 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
 |---|---|---|
 | Beam socket | `parts/beam_socket/beam_socket.scad` | v1 concept; tab sizes guessed (A–F on `scratch/beam_socket/plan.svg`) |
 | Shelf bracket | `parts/shelf_bracket/shelf_bracket.scad` | v1: open_back and plug variants, STLs ready to try |
-| Lidar pavilion | `parts/lidar_mount/lidar_mount.scad` | v1 for review: base plate + pavilion (two prints). Viewer: `viewer/lidar.html` |
+| Lidar pavilion | `parts/lidar_mount/lidar_mount.scad` | v4 for review: base plate + pavilion (two prints, both upside down). Viewer: `viewer/lidar.html` |
 
 Build all STLs and run the fit checks: `bash tools/make_parts.sh` (STLs go in `parts/*/stl/`).

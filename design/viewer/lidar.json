@@ -1,21 +1,110 @@
 {
   "variant": "lidar",
-  "title": "Lidar pavilion v1",
-  "sub": "RPLIDAR C1 on an 11 × 11 LEGO-unit base plate, with a 9 × 9 LEGO-unit antenna deck over it on four fins. The fins lie on the diagonals, edge-on to the beam, and narrow to 0.8 mm around the scan plane.",
+  "title": "Lidar pavilion v4",
+  "sub": "RPLIDAR C1 on an 11 × 11 LEGO-unit base plate, with a 9 × 9 LEGO-unit antenna deck over it on four fins. Both plates are one LEGO cell (7.6) thick with Part Designer pin holes; the fins are edge-on to the beam and 0.8 mm thick around the scan plane. v4: each foot covers four base pin holes and is held by four LEGO 2L friction pins (16 in all; no glue, no screws).",
   "groups": [
-    { "name": "Printed", "items": [
-      { "id": "base", "label": "Base plate", "note": "87.8 × 87.8 × 6. Prints flat. 4 × M2.5 × 6 up into the lidar (2.8 mm in; the limit is 4). 56 LEGO holes outside the lidar for bolting down from the top. 8 counterbored 6-32 holes for the feet.", "move": 0, "meshes": [["base", "#3fae4a"]] },
-      { "id": "pavilion", "label": "Pavilion (fins + antenna deck)", "note": "One part, printed upside down with the deck on the bed. Fins are 3 thick, narrowing to 0.8 for 29.8–41.8 (scan plane ±6) and 40.5–52 from the axis there. 77 LEGO holes in the deck. Each foot takes 2 × 6-32 × 3/8 from under the base.", "move": 1.3, "meshes": [["pavilion", "#e3a33a"]] }
-    ]},
-    { "name": "Bought", "items": [
-      { "id": "lidar", "label": "RPLIDAR C1", "note": "Datasheet: base 55.6 sq × 23.1, overall 41.3 tall, 4 × M2.5 on a 43 square. Head Ø49.5 is a GUESS. Cable leaves toward −y.", "move": 0.6, "meshes": [["lidar", "#3b4046"]] },
-      { "id": "scan", "label": "Scan plane", "note": "29.8 above the lidar's bottom face (datasheet), so z 35.8", "mode": "ghost", "move": 0.6, "meshes": [["scan", "#ff3b30"]] },
-      { "id": "screws", "label": "Screws", "note": "4 × M2.5 × 6 cap (lidar), 8 × 6-32 × 3/8 cap (feet), all from underneath, heads sunk", "move": -0.4, "meshes": [["screws", "#8a939b"]] }
-    ]},
-    { "name": "Context", "items": [
-      { "id": "lego", "label": "LEGO plate 11 × 19", "note": "Stand-in for where it might sit; its bolting holes are still to be decided", "mode": "ghost", "move": -0.8, "meshes": [["lego", "#d8312a"]] }
-    ]}
+    {
+      "name": "Printed",
+      "items": [
+        {
+          "id": "base",
+          "label": "Base plate",
+          "note": "87.6 × 87.6 × 7.6, prints UPSIDE DOWN (top face on the bed). 109 Part Designer pin holes, cone on the top face; the 12 beside the lidar screws are left out. 4 × M2.5 × 8 up into the lidar (3.2 in; the limit is 4), heads in pockets that open upward on the bed.",
+          "move": 0,
+          "meshes": [
+            [
+              "base",
+              "#3fae4a"
+            ]
+          ]
+        },
+        {
+          "id": "pavilion",
+          "label": "Pavilion (fins + antenna deck)",
+          "note": "One part, printed upside down with the deck on the bed. Deck 71.6 × 7.6, 73 pin holes, cone on its top face. Fins are 3 thick, 0.8 for ±6 around the scan plane, 40.9–51.9 from the axis there. Each foot is a 15.2 square block, 9 tall, with four blind Part Designer pin holes (8 deep) over the base holes at (±32/±40, ±32/±40), then flares into the fin.",
+          "move": 1.3,
+          "meshes": [
+            [
+              "pavilion",
+              "#e3a33a"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Bought",
+      "items": [
+        {
+          "id": "lidar",
+          "label": "RPLIDAR C1",
+          "note": "Datasheet: base 55.6 sq × 23.1, overall 41.3 tall, 4 × M2.5 on a 43 square. Head Ø49.5 is a GUESS. Cable leaves toward −y.",
+          "move": 0.6,
+          "meshes": [
+            [
+              "lidar",
+              "#3b4046"
+            ]
+          ]
+        },
+        {
+          "id": "scan",
+          "label": "Scan plane",
+          "note": "29.8 above the lidar's bottom face (datasheet), so z 37.4",
+          "mode": "ghost",
+          "move": 0.6,
+          "meshes": [
+            [
+              "scan",
+              "#ff3b30"
+            ]
+          ]
+        },
+        {
+          "id": "screws",
+          "label": "Screws",
+          "note": "4 × M2.5 × 8 cap screws up into the lidar, heads sunk in the base",
+          "move": -0.4,
+          "meshes": [
+            [
+              "screws",
+              "#8a939b"
+            ]
+          ]
+        },
+        {
+          "id": "pins",
+          "label": "LEGO 2L friction pins × 16",
+          "note": "Four per foot: half in the base pin holes at (±32/±40, ±32/±40), half in the foot; collar at the joint. Model from Technic.scad.",
+          "move": 0.6,
+          "meshes": [
+            [
+              "pins",
+              "#22252a"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Context",
+      "items": [
+        {
+          "id": "lego",
+          "label": "LEGO plate 11 × 19",
+          "note": "Stand-in for where it might sit; its bolting holes are still to be decided",
+          "mode": "ghost",
+          "move": -0.8,
+          "meshes": [
+            [
+              "lego",
+              "#d8312a"
+            ]
+          ]
+        }
+      ]
+    }
   ],
   "axes": "<b>x</b>, <b>y</b> along the plate sides; 0 is the lidar's spin axis. The cable leaves toward −y.<br><b>z</b> up; 0 is the underside of the base plate",
-  "status": "<b>From the datasheet:</b> lidar base, height, hole pattern, scan height.<br><b>Guessed:</b> lidar head diameter and corner radius (both have clearance to spare).<br><b>Open:</b> which base holes bolt it down; antenna fixing on the deck."
+  "status": "<b>From the datasheet:</b> lidar base, height, hole pattern, scan height.<br><b>LEGO holes:</b> Part Designer fits, copied from cad-cam-models scad/lego.scad into design/lib/lego_pd.scad.<br><b>Guessed:</b> lidar head diameter and corner radius (both have clearance to spare).<br><b>Open:</b> which base holes fix it to the robot; antenna fixing on the deck."
 }
