@@ -1,0 +1,51 @@
+# Variables for every Pi on the X-drive robot.
+# The garage fleet's defaults (busboom-home-network
+# services/ros/ansible/inventory/group_vars/all.yml and raspberry_pis.yml) do
+# not reach this inventory, so the ones the roles need are repeated here.
+
+# ── The garage repo ───────────────────────────────────────
+# Roles use repo_root to find the ansible public key (config/keys) and the
+# in-repo ROS packages (services/ros/packages). Every playbook is in
+# pis/ansible/playbooks, five levels below the directory holding both repos.
+repo_root: "{{ (playbook_dir ~ '/../../../../../home-projects/busboom-home-network') | realpath }}"
+
+# ── ROS ───────────────────────────────────────────────────
+ros_version: kilted            # Ubuntu 24.04
+ros_package_variant: ros-base
+# Same domain as the garage fleet, so the Mac and the garage hosts see the
+# robot's topics over Wi-Fi. Consequence: bare topic names (/cmd_vel) are
+# shared with every other robot on domain 42.
+ros_domain_id: 42
+ros_node_ip: "{{ ansible_host }}"
+
+# ── Wi-Fi (garage roles/wifi) ─────────────────────────────
+# Every Pi joins Robot_Garage with its static ansible_host address. Wi-Fi
+# carries the default route and DNS. Needs ROBOT_GARAGE_WIFI_PASSWORD in the
+# environment (see pis/README.md).
+configure_wifi: true
+
+# ── Wired (garage roles/wired) ────────────────────────────
+# The robot's on-board Ethernet is its own network, 10.77.0.0/24, not part of
+# the garage's 192.168.4.0/23. The garage rule (wired = 192.168.5.N on the
+# same /23 as Wi-Fi) must NOT be used here: it would put an on-link route for
+# the whole garage subnet on a cable that does not reach the garage, and the
+# Pi would lose the garage. wired_ip4 is set per host; no gateway, no DNS.
+configure_wired: true
+wired_prefix: 24
+wired_conn_name: robot-wired
+
+# ── Off unless a host turns it on ─────────────────────────
+configure_desktop: false       # no XFCE/VNC on the robot (the garage Pis have it)
+configure_xwindows: false
+install_docker: false
+ros_in_docker: false
+install_cameras: false
+install_joy: false
+install_revhub: false
+install_gazebo: false
+install_rplidar: false         # local role, pis/ansible/roles/rplidar
+
+# ── Fleet packages (garage roles/fleet_packages) ──────────
+fleet_org: LeagueRobotics
+fleet_topic: fleet-ros-package
+fleet_collect: true

@@ -1,0 +1,15 @@
+[Unit]
+# Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/rplidar).
+Description=ROS {{ ros_version }} RPLIDAR driver (/scan)
+# Runs only while the lidar is plugged in; udev starts it (99-rplidar.rules).
+BindsTo=dev-{{ rplidar_serial_link }}.device
+After=dev-{{ rplidar_serial_link }}.device network-online.target
+
+[Service]
+Type=simple
+User={{ rplidar_user }}
+Environment=ROS_DOMAIN_ID={{ ros_domain_id }}
+Environment=ROS_LOCALHOST_ONLY=0
+ExecStart=/bin/bash -c 'source /opt/ros/{{ ros_version }}/setup.bash && exec ros2 launch rplidar_ros {{ rplidar_launch_file }} serial_port:=/dev/{{ rplidar_serial_link }} frame_id:={{ rplidar_frame_id }}'
+Restart=on-failure
+RestartSec=5

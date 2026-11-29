@@ -1,0 +1,3 @@
+# Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/rplidar).
+# Slamtec RPLIDAR USB adapter: stable name, dialout access, start the driver.
+SUBSYSTEM=="tty", SUBSYSTEMS=="usb", ATTRS{idVendor}=="{{ rplidar_usb_vendor_id }}", ATTRS{idProduct}=="{{ rplidar_usb_product_id }}", SYMLINK+="{{ rplidar_serial_link }}", GROUP="dialout", MODE="0660", TAG+="systemd", ENV{SYSTEMD_ALIAS}="/dev/{{ rplidar_serial_link }}", ENV{SYSTEMD_WANTS}="{{ rplidar_service_name }}.service"

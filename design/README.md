@@ -99,6 +99,17 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
 - 2026-11-28: Lidar pavilion v4 (Eric): four pin holes per foot, over the four base holes it covers ((+-32/+-40,
   +-32/+-40)), 16 LEGO 2L friction pins in all. The foot is now a solid 15.2 square block, 9 tall (a pin depth + 1),
   that then flares into the fin.
+- 2026-11-28: Lidar pavilion v5 (Eric, after the v4 print): the one-piece pavilion printed badly (feet at the top of tall
+  fins, pin holes too rough for the pins) and cracked along the layer lines. Now in pieces (`lidar_legs.scad`, idea 2 of
+  `scratch/lidar_mount/idea*.png`): four legs printed flat on their sides so the print lines run along the leg, glued by
+  tabs into four printed feet (15.2 sq x 14, slot face on the bed), each foot on the v4 base by four 2L pins. The 0.8 neck
+  is cut from the top face only so the bed face is flat (Eric: no unsupported thin spot), and the leg is shifted 1.1 so
+  the neck stays centred on the diagonal. Top tabs glue into slots in a new deck (same 73 holes as v4; printed 2026-11-29).
+- 2026-11-29: Tag hat (Eric): a flat 71.6 sq x 1.5 plate for an AprilTag that sets on the pavilion deck. Plain pegs,
+  4.6 dia x 3.5 (Eric's numbers; no collar), drop into the deck's pin holes (4.95 bore) and do not snap, so it lifts off.
+  The deck's missing holes by the leg slots are not symmetric, so the hat also skips their mirror images: the peg pattern
+  is square and symmetric (Eric). Four pegs only (Eric), at (+-24, +-24), our pick. Printed upside
+  down, tag face on the bed.
 
 ## Parts
 
@@ -106,6 +117,7 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
 |---|---|---|
 | Beam socket | `parts/beam_socket/beam_socket.scad` | v1 concept; tab sizes guessed (A–F on `scratch/beam_socket/plan.svg`) |
 | Shelf bracket | `parts/shelf_bracket/shelf_bracket.scad` | v1: open_back and plug variants, STLs ready to try |
-| Lidar pavilion | `parts/lidar_mount/lidar_mount.scad` | v4 for review: base plate + pavilion (two prints, both upside down). Viewer: `viewer/lidar.html` |
+| Lidar pavilion | `parts/lidar_mount/lidar_mount.scad`, `lidar_legs.scad` | v5: v4 base plate kept; legs + feet printed 2026-11-28, deck printing 2026-11-29. Viewer `viewer/lidar.html` still shows v4 |
+| Tag hat | `parts/tag_hat/tag_hat.scad` | v1, STL ready, not printed. Pictures: `scratch/tag_hat/` |
 
 Build all STLs and run the fit checks: `bash tools/make_parts.sh` (STLs go in `parts/*/stl/`).

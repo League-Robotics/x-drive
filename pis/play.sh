@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# pis/play.sh — run ansible-playbook for the robot's Pis with the secrets the
+# garage roles need (ROBOT_GARAGE_WIFI_PASSWORD, ROS_PASSWORD) taken from the
+# garage repo's .env. That file does not always parse as shell, so the values
+# are read literally, not sourced.
+#   ./pis/play.sh playbooks/site.yml --limit heimdall
+# Before: in the garage repo, `dotconfig load main` and `dotconfig key load ansible`.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HOME_NET="${HOME_NETWORK_REPO:-$(cd "${HERE}/../../../home-projects/busboom-home-network" && pwd)}"
+for key in ROBOT_GARAGE_WIFI_PASSWORD ROS_PASSWORD; do
+  [[ -n "${!key:-}" ]] && continue
+  v="$(grep -E "^(export[[:space:]]+)?${key}=" "${HOME_NET}/.env" | tail -1 || true)"; v="${v#*=}"
+  case "$v" in \'*\') v="${v:1:${#v}-2}" ;; \"*\") v="${v:1:${#v}-2}" ;; esac
+  [[ -n "$v" ]] || { echo "ERROR: ${key} not in ${HOME_NET}/.env (dotconfig load main)." >&2; exit 1; }
+  export "${key}=${v}"
+done
+[[ -f "${HOME_NET}/config/files/ansible" ]] || { echo "ERROR: run 'dotconfig key load ansible' in ${HOME_NET}." >&2; exit 1; }
+cd "${HERE}/ansible"
+exec ansible-playbook "$@"

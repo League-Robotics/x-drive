@@ -1,0 +1,9 @@
+---
+# Slamtec RPLIDAR driver (pis/ansible/roles/rplidar).
+#   ansible-playbook playbooks/rplidar.yml --limit heimdall
+- name: Install and run the RPLIDAR driver
+  hosts: ros_nodes
+  become: true
+  roles:
+    - role: rplidar
+      when: install_rplidar | default(false)

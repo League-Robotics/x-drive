@@ -1,0 +1,32 @@
+# heimdall — Raspberry Pi 4, Ubuntu 24.04, ROS 2 Kilted.
+# Sensors: the camera (IMX296), and the lidar (Slamtec RPLIDAR C1).
+
+pi_model: "4"                  # read by pis/flash.sh
+wired_ip4: 10.77.0.155
+
+# ── Camera ────────────────────────────────────────────────
+# Raspberry Pi Global Shutter Camera (Sony IMX296) on the CSI port. Settings
+# as skadi, the garage's Pi 4 with the same sensor (its host_vars has the
+# measurements): stock libcamera (the rpi-libcamera build is Pi 5 only),
+# 640x480 at 10 Hz so the Pi 4 can JPEG-encode in time, BGR888 (asking for a
+# mono format kills camera_ros). The IMX296 publishes R and B swapped, so the
+# cameras role turns the colour relay on from `sensor:`.
+# View /camera0/camera/image_color.
+install_cameras: true
+cameras_build_rpi_libcamera: false
+cameras_web_video_server: true   # http://heimdall:8080/
+cameras_color_relay: true
+cameras_watchdog: true
+cameras_list:
+  - namespace: camera0
+    camera: 0
+    width: 640
+    height: 480
+    format: BGR888
+    sensor: imx296
+    fps: 10
+    frame_id: camera0_optical_frame
+
+# ── Lidar ─────────────────────────────────────────────────
+# Publishes /scan. Idle until the lidar's USB adapter is plugged in.
+install_rplidar: true

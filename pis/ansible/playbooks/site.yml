@@ -1,0 +1,51 @@
+---
+# Everything for the X-drive robot's Pis.
+#   ./pis/play.sh playbooks/site.yml [--limit heimdall]
+# Needs ROBOT_GARAGE_WIFI_PASSWORD and ROS_PASSWORD in the environment and the
+# ansible key decrypted (pis/README.md); play.sh takes care of the first two.
+
+# ── Network first ─────────────────────────────────────────
+# A fresh Ubuntu image runs systemd-networkd. The garage wifi role installs
+# NetworkManager and makes it netplan's renderer, but that only takes effect
+# at the next boot; until then NetworkManager lists eth0 as "unmanaged" (the
+# wired role cannot bring its profile up) and both managers hold wlan0.
+# heimdall fell off Wi-Fi a few minutes into that state on 2026-11-29 (cause
+# not proven). So: wifi role, reboot once, wired role, and only then the long
+# installs.
+- name: Wi-Fi (garage role), run before everything else
+  hosts: raspberry_pis
+  become: true
+  roles:
+    - role: wifi
+      when: configure_wifi | default(false)
+
+- name: Hand the network to NetworkManager (reboot once on a new card)
+  hosts: raspberry_pis
+  become: true
+  tasks:
+    - name: Read NetworkManager's device states
+      ansible.builtin.command:
+        cmd: nmcli -t -f DEVICE,STATE device
+      register: _nm_devices
+      changed_when: false
+
+    - name: Reboot so NetworkManager takes over from systemd-networkd
+      ansible.builtin.reboot:
+        reboot_timeout: 300
+      when: "'eth0:unmanaged' in _nm_devices.stdout_lines"
+
+- name: Static address on the robot's wired network
+  hosts: raspberry_pis
+  become: true
+  roles:
+    - role: wired
+      when: configure_wired | default(false)
+
+# ── The garage fleet's whole site playbook, against this inventory ──
+# common, wifi (again, no change), ros, ros_user, heartbeat, fleet packages,
+# cameras, joy, revhub, xdrive.
+- name: Garage fleet site playbook
+  ansible.builtin.import_playbook: ../../../../../home-projects/busboom-home-network/services/ros/ansible/playbooks/site.yml
+
+- name: Robot-only roles
+  ansible.builtin.import_playbook: rplidar.yml

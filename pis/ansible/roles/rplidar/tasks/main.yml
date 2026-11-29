@@ -1,0 +1,40 @@
+---
+- name: Install rplidar_ros
+  ansible.builtin.apt:
+    name: "{{ rplidar_apt_package }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Let the service user open serial ports
+  ansible.builtin.user:
+    name: "{{ rplidar_user }}"
+    groups: dialout
+    append: true
+
+- name: Install the udev rule (/dev/{{ rplidar_serial_link }}, starts the service on plug-in)
+  ansible.builtin.template:
+    src: 99-rplidar.rules.j2
+    dest: /etc/udev/rules.d/99-rplidar.rules
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload udev rules
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: rplidar.service.j2
+    dest: "/etc/systemd/system/{{ rplidar_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart rplidar
+
+# Not started here: the unit is bound to the device, and the udev rule starts
+# it when the lidar is plugged in (the handler re-triggers udev for one that
+# is already connected).
+- name: Reload systemd so the unit is known
+  ansible.builtin.systemd:
+    daemon_reload: true

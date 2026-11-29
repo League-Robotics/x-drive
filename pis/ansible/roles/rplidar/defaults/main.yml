@@ -1,0 +1,11 @@
+---
+# Slamtec RPLIDAR C1 on its USB adapter (Silicon Labs CP2102N, 10c4:ea60).
+# Enable with `install_rplidar: true` in the host's host_vars.
+rplidar_apt_package: "ros-{{ ros_version }}-rplidar-ros"
+rplidar_launch_file: rplidar_c1_launch.py   # C1: 460800 baud, Standard scan mode
+rplidar_usb_vendor_id: "10c4"
+rplidar_usb_product_id: "ea60"
+rplidar_serial_link: rplidar                # /dev/rplidar
+rplidar_frame_id: laser
+rplidar_service_name: rplidar
+rplidar_user: "{{ ansible_managed_user | default('ansible') }}"
