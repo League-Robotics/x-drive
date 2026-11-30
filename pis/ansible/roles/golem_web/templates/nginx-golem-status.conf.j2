@@ -1,0 +1,10 @@
+# Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/golem_web).
+# The drive node's status file, for {{ robot_name | capitalize }}'s front page on another Pi. Wired network only.
+server {
+    listen {{ wired_ip4 }}:{{ golem_web_status_port }};
+    location = /status.json {
+        alias {{ golem_web_status_dir }}/status.json;
+        add_header Cache-Control "no-store";
+    }
+    location / { return 404; }
+}

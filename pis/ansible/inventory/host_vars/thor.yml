@@ -60,12 +60,14 @@ ros_static_peers:
   - 10.77.0.155   # heimdall, wired
   - 10.77.0.144   # vidar, wired (lidar /scan for the obstacle guard)
 
-# ── The robot's front door ────────────────────────────────
-# thor is the head: the web page and the proxies to the other Pis run here
-# (pis/ansible/roles/golem_web), and the robot's own name and address,
-# golem = 192.168.4.100 (Eric, 2026-11-30), is a second address on thor's Wi-Fi.
-golem_web_front: true
-golem_ip4: 192.168.4.100
+# ── The robot's web page ──────────────────────────────────
+# The front (page, proxies, the golem address) moved to heimdall on 2026-11-30:
+# thor's Wi-Fi also carries the drive node's ROS traffic, and a slow send there
+# stalled the control loop. thor only serves the drive node's status file to
+# the front, on the wired network.
+golem_web_front: false
+golem_web_status: true
+golem_ip4_retired: 192.168.4.100
 
 # Lifted on or off the bench: vidar clears the SLAM map (golem sensor API).
 xdrive_base_lift_hook: "http://10.77.0.144:8081/api/map/reset"

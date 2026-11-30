@@ -1,9 +1,12 @@
 ---
 # The robot's web page (pis/ansible/roles/golem_web, source in pis/golem_web).
-#   ./pis/play.sh playbooks/golem_web.yml              # sensor API on vidar, front on thor
+#   ./pis/play.sh playbooks/golem_web.yml              # front on heimdall, sensor API on vidar, status on thor
+# When the front moves between Pis, run the Pi giving up the address first (--limit).
 - name: Robot web page
   hosts: ros_nodes
   become: true
   roles:
     - role: golem_web
-      when: (golem_web_front | default(false)) or (golem_web_api | default(false))
+      when: >-
+        (golem_web_front | default(false)) or (golem_web_api | default(false))
+        or (golem_web_status | default(false)) or (golem_ip4_retired | default('') | length > 0)

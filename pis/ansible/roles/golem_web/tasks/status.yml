@@ -1,0 +1,37 @@
+---
+- name: nginx
+  ansible.builtin.apt:
+    name: nginx-light
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Status site
+  ansible.builtin.template:
+    src: nginx-golem-status.conf.j2
+    dest: /etc/nginx/sites-available/golem-status
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Status site enabled
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/golem-status
+    dest: /etc/nginx/sites-enabled/golem-status
+    state: link
+  notify: Reload nginx
+
+- name: No front page or default site on this Pi
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/nginx/sites-enabled/golem
+    - /etc/nginx/sites-enabled/default
+  when: not (golem_web_front | bool)
+  notify: Reload nginx
+
+- name: nginx on
+  ansible.builtin.systemd:
+    name: nginx.service
+    state: started
+    enabled: true

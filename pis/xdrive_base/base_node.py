@@ -21,6 +21,7 @@ Exit code 1 on a hub fault: systemd restarts the service, which is the
 recovery.
 """
 import argparse
+import faulthandler
 import json
 import logging
 import math
@@ -74,6 +75,8 @@ def parse_args(argv=None):
     p.add_argument('--guard-stop', type=float, default=0.50, help='m from the lidar')
     p.add_argument('--guard-slow', type=float, default=0.90)
     p.add_argument('--laser-yaw', type=float, default=180.0, help='scan zero direction in base_link, deg')
+    p.add_argument('--debug-stalls', type=float, default=0.0, metavar='SECS',
+                   help='print every thread\'s stack when a control tick takes longer than this (0 = off)')
     p.add_argument('--lift-action', choices=('report', 'stop'), default='report',
                    help="when the IMU says a hand has the robot: 'report' only shows it in the status; "
                         "'stop' also cuts the wheels, drops the goal and calls --lift-hook on set-down. "
@@ -254,6 +257,9 @@ class Base:
         self.ctl.reset((0.0, 0.0, 0.0))
         while not self.stop.is_set():
             t0 = time.monotonic()
+            if a.debug_stalls:      # a C-level timer: prints every thread's stack if this tick runs long
+                faulthandler.cancel_dump_traceback_later()
+                faulthandler.dump_traceback_later(a.debug_stalls, file=sys.stderr)
             try:
                 bulk = self.hub.bulk_input()
                 now = time.monotonic()

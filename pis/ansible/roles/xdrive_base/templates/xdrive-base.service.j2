@@ -13,6 +13,9 @@ User={{ xdrive_base_user }}
 Environment=ROS_DOMAIN_ID={{ ros_domain_id }}
 Environment=ROS_LOCALHOST_ONLY=0
 Environment=FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+# Publish from a DDS thread, not the caller's: a synchronous publish of /tf over the Wi-Fi blocked
+# for up to 0.7 s holding Python's lock, which stalled the control loop (2026-11-30, --debug-stalls).
+Environment=RMW_FASTRTPS_PUBLICATION_MODE=ASYNCHRONOUS
 # Tuning hook: XDRIVE_BASE_ARGS="--guard off ..." in this file adds arguments without a redeploy.
 EnvironmentFile=-/etc/default/xdrive-base
 {% if ros_static_peers | default([]) %}

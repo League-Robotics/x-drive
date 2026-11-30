@@ -207,27 +207,29 @@ cd pis/ansible && ansible heimdall -m ping                # ad-hoc
 
 ## Golem: the robot's name, address and web page (2026-11-30)
 
-The robot is **Golem**, 192.168.4.100. thor is the head: Golem's address is
-a second address on thor's Wi-Fi, and thor's nginx is the only thing a
-browser talks to. thor does little itself (motion control, the page, the
-proxies); vidar does SLAM and the 3D camera; heimdall has the small cameras.
+The robot is **Golem**, 192.168.4.100. **heimdall is the front door** (since
+the evening of 2026-11-30; it was thor for a few hours): Golem's address is a
+second address on heimdall's Wi-Fi, and heimdall's nginx is the only thing a
+browser talks to. heimdall has no sensors now (its camera was removed) and
+its Wi-Fi is much faster than thor's (a 230 kB point cloud: 0.08 s through
+heimdall, 0.6 s through thor). thor does motion control; vidar does SLAM and
+the 3D camera. Everything between the Pis goes over the wired network.
 
 **http://192.168.4.100/** (or `http://golem.home/` once the name is in DNS):
 colour, depth, depth over colour, lidar on colour, the SLAM map with the live
-scan and the robot, a point cloud with the lidar ring, heimdall's camera, and
-the drive status. It reads ROS topics, so it runs next to SLAM and the drive
+scan and the robot drawn to scale, a point cloud with the lidar ring, and the
+drive status. It reads ROS topics, so it runs next to SLAM and the drive
 node (the 3d-camera app cannot: it opens the devices itself).
 
 | Path on Golem | Served by |
 |---|---|
-| `/` | thor, nginx: `pis/golem_web/www/index.html` |
-| `/drive/status.json` | thor: the file `xdrive_base` writes twice a second (`--status-file`) |
-| `/api/...` | vidar, `golem-sensor-api.service` (`pis/golem_web/sensor_api.py`, port 8081), over the wired network |
-| `/video/...` | heimdall's web_video_server (port 8080), over the wired network: `/video/stream?topic=/any/image/topic` |
+| `/` | heimdall, nginx: `pis/golem_web/www/index.html` |
+| `/drive/status.json` | thor: the file `xdrive_base` writes twice a second (`--status-file`), served by a small nginx on 10.77.0.156:8082 |
+| `/api/...` | vidar, `golem-sensor-api.service` (`pis/golem_web/sensor_api.py`, port 8081) |
 
 Deploy: `./pis/play.sh playbooks/golem_web.yml` (role `golem_web`;
-`golem_web_front` and `golem_ip4` in thor's host_vars, `golem_web_api` in
-vidar's). The drive status goes through a file, not a ROS topic, because
+`golem_web_front` and `golem_ip4` in heimdall's host_vars, `golem_web_status`
+in thor's, `golem_web_api` in vidar's). The drive status goes through a file, not a ROS topic, because
 thor's `/xdrive/status` and `/odom` did not arrive in the sensor API's node
 on vidar while `ros2 topic echo` there received them (not explained).
 

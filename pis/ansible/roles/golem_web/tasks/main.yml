@@ -6,3 +6,11 @@
 - name: Front page and proxies
   ansible.builtin.include_tasks: front.yml
   when: golem_web_front | bool
+
+- name: Drive status over HTTP on the wired network
+  ansible.builtin.include_tasks: status.yml
+  when: golem_web_status | bool
+
+- name: Give up an address this Pi no longer carries
+  ansible.builtin.include_tasks: retire_ip.yml
+  when: golem_ip4_retired | length > 0

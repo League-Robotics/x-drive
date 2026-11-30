@@ -47,7 +47,6 @@
   <section><h2>Lidar on colour <small id="f-lidar"></small></h2><div class="view" data-frame="lidar"><img alt=""><div class="msg">waiting for frames…</div></div></section>
   <section><h2>Map and lidar <small id="f-map"></small></h2><div class="view tall"><canvas id="map"></canvas></div></section>
   <section><h2>Point cloud and lidar ring <small>drag to turn, wheel to zoom</small></h2><div class="view tall"><canvas id="cloud"></canvas></div></section>
-  <section><h2>Heimdall camera</h2><div class="view" id="heimdall"><img alt=""><div class="msg">waiting for frames…</div></div></section>
 </main>
 <footer>Depth colours: red near, blue far (0.2 to 4 m). Map: white free, black wall, grey unknown; green is the live lidar scan.</footer>
 
@@ -78,16 +77,6 @@ for (const view of document.querySelectorAll('.view[data-frame]')) {
     }
   })();
   view.addEventListener('click', () => view.parentElement.classList.toggle('big'));
-}
-
-// Heimdall's camera is one long MJPEG response, proxied by this server.
-{
-  const v = $('heimdall'), img = v.querySelector('img'), msg = v.querySelector('.msg');
-  const start = () => { img.src = '/video/stream?topic=/heimdall/camera0/camera/image_color&quality=70&t=' + Date.now(); };
-  img.onload = () => { msg.style.display = 'none'; };
-  img.onerror = () => { msg.style.display = ''; msg.textContent = 'no stream'; setTimeout(start, 3000); };
-  v.addEventListener('click', () => v.parentElement.classList.toggle('big'));
-  start();
 }
 
 // ── State: drive status (thor) and sensors (vidar) ───────────────────

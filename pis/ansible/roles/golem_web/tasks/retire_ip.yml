@@ -1,0 +1,19 @@
+---
+- name: Wi-Fi profile name
+  ansible.builtin.command:
+    cmd: nmcli -g GENERAL.CONNECTION device show {{ golem_wifi_device }}
+  register: _golem_conn
+  changed_when: false
+
+- name: Addresses on the Wi-Fi profile
+  ansible.builtin.command:
+    cmd: nmcli -g ipv4.addresses connection show {{ _golem_conn.stdout | quote }}
+  register: _golem_addrs
+  changed_when: false
+
+- name: Remove {{ golem_ip4_retired }} from the Wi-Fi profile and the interface
+  ansible.builtin.shell:
+    cmd: >
+      nmcli connection modify {{ _golem_conn.stdout | quote }} -ipv4.addresses {{ golem_ip4_retired }}/{{ golem_ip4_prefix }};
+      ip address del {{ golem_ip4_retired }}/{{ golem_ip4_prefix }} dev {{ golem_wifi_device }} || true
+  when: (golem_ip4_retired ~ '/') in _golem_addrs.stdout
