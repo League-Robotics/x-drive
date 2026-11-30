@@ -1,0 +1,10 @@
+---
+- name: Reload udev rules for orbbec
+  ansible.builtin.shell: udevadm control --reload-rules && udevadm trigger --subsystem-match=usb
+  changed_when: true
+
+- name: Restart orbbec camera
+  ansible.builtin.systemd:
+    name: "{{ orbbec_service_name }}"
+    state: restarted
+    daemon_reload: true

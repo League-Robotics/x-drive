@@ -32,6 +32,10 @@ for p in base pavilion; do   # pavilion comes out upside down, deck on the bed
 done
 echo "tag hat"   # tag face on the bed, pegs up
 stl parts/tag_hat/tag_hat.scad parts/tag_hat/stl/tag_hat.stl -D 'hat="print"'
+echo "otos mount"   # plate face on the bed, posts up
+stl parts/otos_mount/otos_mount.scad parts/otos_mount/stl/otos_mount.stl -D 'part="print"'
+echo "pi case plate"   # case face on the bed, nut pockets up
+stl parts/pi_case_plate/pi_case_plate.scad parts/pi_case_plate/stl/pi_case_plate.stl -D 'part="print"'
 /opt/homebrew/bin/uv run -q --with trimesh --with numpy --with scipy --with networkx python - "$TMP" <<'PY'
 import sys, os, glob, trimesh
 tmp = sys.argv[1]; bad = False

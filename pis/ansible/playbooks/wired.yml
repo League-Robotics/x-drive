@@ -1,0 +1,8 @@
+---
+# The robot's wired network only:  ./pis/play.sh playbooks/wired.yml --limit vidar
+- name: Static address on the robot's wired network
+  hosts: raspberry_pis
+  become: true
+  roles:
+    - role: wired
+      when: configure_wired | default(false)

@@ -1,0 +1,29 @@
+---
+# Orbbec Gemini 2 depth camera through ROS 2 (orbbec_camera, built from source:
+# there is no ros-kilted-orbbec-camera apt package, 2026-11-29).
+orbbec_repo: https://github.com/orbbec/OrbbecSDK_ROS2.git
+orbbec_version: ffba347cadc96d0457a91af59fc06cdf86052728   # branch v2-main, 2026-11-29
+orbbec_workspace_dir: /opt/orbbec_ws
+orbbec_launch_file: gemini2.launch.py
+orbbec_build_jobs: 2          # fine on a Pi 5 with 8 GB; use 1 on a Pi 4
+
+# Topics are /<camera_name>/color/image_raw, /<camera_name>/depth/image_raw,
+# /<camera_name>/depth/points; frames are <camera_name>_link and below.
+orbbec_camera_name: camera
+# Extra launch arguments, "name:=value".
+orbbec_launch_args:
+  - enable_point_cloud:=true
+  - enable_colored_point_cloud:=false
+
+# ── How the camera is mounted ─────────────────────────────
+# A static transform orbbec_parent_frame -> <camera_name>_link. Upside down is
+# a half turn about the camera's forward (x) axis: with it, the point cloud
+# and depth data are the right way up in the parent frame. The IMAGES are not
+# rotated (rotating them would no longer match the published camera_info), so
+# a plain image viewer shows them upside down.
+orbbec_upside_down: false
+orbbec_parent_frame: base_link
+orbbec_mount_xyz: [0.0, 0.0, 0.0]      # metres, not measured yet
+
+orbbec_service_name: orbbec-camera
+orbbec_user: "{{ ansible_managed_user | default('ansible') }}"

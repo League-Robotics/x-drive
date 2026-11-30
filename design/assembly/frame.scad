@@ -1,5 +1,5 @@
 // Whole robot mock-up: goBILDA chassis, four TETRIX verticals in beam sockets,
-// top brackets under two crossbars, shelf brackets carrying one shelf.
+// top brackets under the aluminium top plate, shelf brackets carrying one shelf.
 // MOCK-UP v3 (2026-11-21), built to the chassis drawing v2 that Eric approved
 // (tools/chassis_plan_svg.py -> scratch/chassis/plan.svg).
 //
@@ -29,6 +29,15 @@
 //   the robot's front.
 // v6 (2026-11-22): the LEGO plates pin on to four printed adapters (lego_adapter.scad,
 //   one unit thick) bolted to the two top flats with M4 cap screws.
+// v7 (2026-11-29): the two placeholder crossbars are replaced by what is really there
+//   (photos Top-20261129-1137*-Topplate-mounting): an aluminium top plate on the vertical
+//   tops and top-bracket ledges, held by 8 button-head screws drilled with the plate
+//   template, and five 11 x 19 LEGO plates on it in a cross, 8 screws through LEGO holes.
+//   Positions from the drawing Eric checked (tools/top_plate_svg.py).
+// v8 (2026-11-29): the shelf is the top plate's outline with the corners notched for the verticals.
+// v9 (2026-11-29, photos Otos-20261129-15*-Otos-mount): the hub is REV's own CAD (REV-31-1153),
+//   top up, mini USB facing the front with a plug in it; an OTOS mount (parts/otos_mount) under
+//   the front-right bottom bent plate's wheel arm.
 
 piece = "all";   // one named piece alone, for the viewer; see the bottom of the file
 
@@ -47,11 +56,13 @@ floor_t  = 5;           // beam_socket.scad foot_t
 
 /* [Guessed] */
 motor_d  = 37;  motor_len = 130;   // GUESS: Yellow Jacket stand-in
-wheel_d  = 96;  wheel_w   = 38;    // GUESS: omni wheel stand-in
-xbar_w = 48; xbar_h = 12;          // GUESS: crossbar placeholder
+wheel_d  = 89;  wheel_w   = 38;    // DERIVED, not measured: Eric's 23 from the floor to the bottom bent plate's underside
+                                   // (2026-11-29) with the axle at mid rail height gives 2 x (24 - 2.5 + 23) = 89. Width GUESS
 
 /* [Electronics: vendor (V) or GUESSED from the photos] */
-hub   = [143, 103, 29.5];   // V: REV-31-1153 drawing 143 x 103; thickness from the product brief
+hub   = [143, 103, 29.5];   // V: REV-31-1153 STEP 143 x 103 x 29.5. Eric's tape (2026-11-29): about 144 across x 104 deep
+usb   = [11, 26, 8];        // GUESS: mini USB plug body sticking out of the hub's front face
+usb_c = [-5, 9];            // GUESS (photo 150836): plug centre, x and height above the hub's underside
 hub_y = 129 - 103/2;        // GUESS (photo): front edge under the top flat at y = 129
 conv  = [67, 70, 30];       // GUESS (photo): finned buck converter HN1802412, no datasheet found
 conv_c = [-32.5, -10];      // GUESS (photo): centre, just behind the hub
@@ -61,7 +72,7 @@ mak_c = [15, -90];          // GUESS (photo): centre
 /* [Our picks] */
 top_at   = v_len - 48;  // top brackets: ledge flush with the vertical top
 shelf_at = 128;         // shelf bracket height (16 mm step)
-shelf_t  = 3;
+shelf_t  = 3.2;         // GUESS: as the top plate
 
 /* [Derived] */
 rail_x   = outer/2 - ch_w/2;       // 95
@@ -129,18 +140,62 @@ module vertical(c)  at_vertical(c) import(str(S, "channel_288.stl"));
 module socket(c)    at_vertical(c) import(str(S, "socket_", tab_angle(c), c[2] > 0 ? "" : "_s25", ".stl"));
 module top_br(c)    at_vertical(c, top_at) import(str(S, "bracket_plug.stl"));
 module shelf_br(c)  at_vertical(c, shelf_at) import(str(S, "bracket_plug.stl"));   // all plug v2, tapped 6-32 (Eric, 2026-11-21)
-module crossbar(sy) {   // placeholder low-side U along x, open side down, on the vertical tops
-    L = 2 * v_x + 32 + 2 * 8;
-    translate([-L/2, sy * arm_y - xbar_w/2, v_z0 + v_len]) difference() {
-        cube([L, xbar_w, xbar_h]);
-        translate([-1, 2.5, -1]) cube([L + 2, xbar_w - 5, xbar_h - 2.5 + 1]);
-    }
+// ---- top plate and its LEGO plates (v7) ----
+// The drawing's frame (X right, Y up, origin at the centre mark, as photo 113750) turns
+// a quarter turn into the robot's: the drawing's top and bottom edges are the robot's
+// sides. Which of its left / right edges is the FRONT is not known; the hole pattern is
+// the same either way round (it repeats every half turn).
+tp      = [308, 273, 3.2];          // PHOTO: plate about 308 across x 273 front to back; thickness GUESS (1/8 in)
+z_tp    = v_z0 + v_len;             // on the vertical tops and the top brackets' ledges
+tp_u    = 52.3;                     // plate_template.scad: in from the side edge
+tp_v    = [6.5, 25.5];              // plate_template.scad: in from the end edge
+// NOTE: the verticals are modelled 312.6 across their outsides, the plate reads 308, so these
+// screws sit 2.3 mm inboard of the modelled ledge centres. One of the two numbers is off.
+tp_alu  = [for (sx = [-1, 1], sy = [-1, 1], v = tp_v) [sx * (tp[0]/2 - tp_u), sy * (tp[1]/2 - v)]];
+function d2r(p) = [p[1], -p[0]];    // drawing -> robot
+// LEGO screws, in LEGO units from the centre mark, drawing frame
+tl_fit  = [for (p = [[-9, 18], [16, 9], [-16, -9], [9, -18]]) d2r(p * lego_u)];   // fitted (photo)
+tl_new  = [for (p = [[9, 18], [16, -9], [-16, 9], [-9, -18]]) d2r(p * lego_u)];   // holes there, no screw yet (Eric)
+// LEGO plate centres: three in a row front to back (19 units across the robot), one each side (19 along it)
+tl_row  = [[0, 11 * lego_u], [0, 0], [0, -11 * lego_u]];
+tl_side = [[-15 * lego_u, 0], [15 * lego_u, 0]];
+module top_plate() translate([0, 0, z_tp]) difference() {
+    translate([-tp[0]/2, -tp[1]/2, 0]) cube(tp);
+    for (p = concat(tp_alu, tl_fit, tl_new)) translate([p[0], p[1], -1]) cylinder(d = 4.5, h = tp[2] + 2, $fn = 24);
 }
-module shelf()          // on the four shelf ledges, between the verticals' open faces
-    translate([-(v_x - 16), -(arm_y + 20), v_z0 + shelf_at + 48]) cube([2 * (v_x - 16), 2 * (arm_y + 20), shelf_t]);
+module top_lego(c, turned)   // lego_plate.stl: corner at the origin, 88 along x, 152 along y
+    translate([c[0], c[1], z_tp + tp[2]]) rotate([0, 0, turned ? 90 : 0]) translate([-lego[0]/2, -lego[1]/2, 0]) import(str(S, "lego_plate.stl"));
+module button_head(len) {   // M4 button head stand-in, underside of the head at z = 0
+    cylinder(d = 7.6, h = 1.2, $fn = 32);
+    translate([0, 0, 1.2]) cylinder(d1 = 7.6, d2 = 4.5, h = 1, $fn = 32);
+    translate([0, 0, -len]) cylinder(d = 4, h = len + 0.01, $fn = 24);
+}
+module top_screws()  for (p = tp_alu) translate([p[0], p[1], z_tp + tp[2]]) button_head(10);
+module tlego_screws(pts) for (p = pts) translate([p[0], p[1], z_tp + tp[2] + lego[2]]) button_head(lego[2] + tp[2] + 2);
+// Second shelf (v8, 2026-11-29, Eric): the top plate's outline, out to the edges, with a notch
+// at each corner for the vertical and the top plate's two holes per corner (it sits on the same
+// bracket). Paper template: tools/shelf_template_pdf.py.
+shelf_notch = 33;       // PICK: vertical 32 + 1
+z_shelf = v_z0 + shelf_at + 48;    // on the shelf brackets' ledges
+module shelf() translate([0, 0, z_shelf]) difference() {
+    translate([-tp[0]/2, -tp[1]/2, 0]) cube([tp[0], tp[1], shelf_t]);
+    for (sx = [-1, 1], sy = [-1, 1]) translate([sx * tp[0]/2, sy * tp[1]/2, 0])
+        cube([2 * shelf_notch, 2 * shelf_notch, 3 * shelf_t], center = true);
+    for (p = tp_alu) translate([p[0], p[1], -1]) cylinder(d = 4.5, h = shelf_t + 2, $fn = 24);
+}
+module shelf_screws() for (p = tp_alu) translate([p[0], p[1], z_shelf + shelf_t]) button_head(10);
 
 // ---- electronics (stand-ins) ----
-module hub()       translate([-hub[0]/2, hub_y - hub[1]/2, 0]) cube(hub);
+// REV STEP frame: length along z, width along x, underside at y = 0. Turned so the mini USB (long plain
+// side) faces the FRONT and the motor / battery end is on the robot's LEFT (photo 150836, XT30s on the left).
+module hub()       translate([0, hub_y, 0]) rotate([0, 0, 180]) multmatrix([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]])
+    import("../vendor/rev/stl/REV-31-1153.stl", convexity = 6);
+module hub_usb()   translate([usb_c[0] - usb[0]/2, hub_y + hub[1]/2, usb_c[1] - usb[2]/2]) cube(usb);
+// OTOS mount (parts/otos_mount, arm frame: origin under the wheel arm's Ø14 hole, +X toward the wheel)
+// under a BOTTOM bent plate. Which corner is OUR PICK (front right), not Eric's.
+otos_at = "fr";
+module otos(what) for (c = corners) if (c[0] == otos_at)
+    at_bend(c, t) rotate([0, 0, 135]) translate([bp_arm, 0, 0]) import(str(S, "otos_", what, ".stl"));
 module converter() translate([conv_c[0] - conv[0]/2, conv_c[1] - conv[1]/2, 0]) {
     cube([conv[0], conv[1], conv[2] - 8]);
     for (i = [0 : 9]) translate([0, 2 + i * (conv[1] - 4) / 9 - 1, 0]) cube([conv[0], 2, conv[2]]);   // fins
@@ -175,10 +230,22 @@ pick("adapt_mr")    lego_adapter(1, mid_back);
 pick("lego_left")   lego_plate(-1);
 pick("lego_right")  lego_plate(1);
 pick("hub")         hub();
+pick("hub_usb")     hub_usb();
+pick("otos_mount")  otos("mount");
+pick("otos_board")  otos("board");
+pick("otos_hw")     otos("hardware");
 pick("converter")   converter();
 pick("makita")      makita();
 pick("switch_frame") switch_frame();
 pick("switch")      switch_body();
-pick("xbar_front")  crossbar(1);
-pick("xbar_back")   crossbar(-1);
+pick("top_plate")    top_plate();
+pick("top_screws")   top_screws();
+pick("tlego_front")  top_lego(tl_row[0], true);
+pick("tlego_centre") top_lego(tl_row[1], true);
+pick("tlego_back")   top_lego(tl_row[2], true);
+pick("tlego_left")   top_lego(tl_side[0], false);
+pick("tlego_right")  top_lego(tl_side[1], false);
+pick("tlego_screws_fitted") tlego_screws(tl_fit);
+pick("tlego_screws_new")    tlego_screws(tl_new);
 pick("shelf")       shelf();
+pick("shelf_screws") shelf_screws();

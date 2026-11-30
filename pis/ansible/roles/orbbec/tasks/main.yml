@@ -1,0 +1,98 @@
+---
+- name: Install build tools and the driver's dependencies
+  ansible.builtin.apt:
+    name:
+      - git
+      - build-essential
+      - python3-colcon-common-extensions
+      - libgflags-dev
+      - nlohmann-json3-dev
+      - libdw-dev
+      - libssl-dev
+      - libgl1
+      - libgoogle-glog-dev
+      - libopencv-dev
+      - libyaml-cpp-dev
+      - libeigen3-dev
+      - "ros-{{ ros_version }}-image-transport"
+      - "ros-{{ ros_version }}-image-transport-plugins"
+      - "ros-{{ ros_version }}-compressed-image-transport"
+      - "ros-{{ ros_version }}-image-publisher"
+      - "ros-{{ ros_version }}-camera-info-manager"
+      - "ros-{{ ros_version }}-diagnostic-updater"
+      - "ros-{{ ros_version }}-diagnostic-msgs"
+      - "ros-{{ ros_version }}-statistics-msgs"
+      - "ros-{{ ros_version }}-xacro"
+      - "ros-{{ ros_version }}-backward-ros"
+      - "ros-{{ ros_version }}-cv-bridge"
+      - "ros-{{ ros_version }}-message-filters"
+      - "ros-{{ ros_version }}-tf2-ros"
+      - "ros-{{ ros_version }}-tf2-sensor-msgs"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Fetch OrbbecSDK_ROS2 at the pinned commit
+  ansible.builtin.git:
+    repo: "{{ orbbec_repo }}"
+    dest: "{{ orbbec_workspace_dir }}/src/OrbbecSDK_ROS2"
+    version: "{{ orbbec_version }}"
+  register: _orbbec_src
+
+- name: Check for an existing build
+  ansible.builtin.stat:
+    path: "{{ orbbec_workspace_dir }}/install/orbbec_camera"
+  register: _orbbec_built
+
+- name: Build the driver with colcon (long)
+  ansible.builtin.shell: |
+    set -eo pipefail
+    source /opt/ros/{{ ros_version }}/setup.bash
+    cd {{ orbbec_workspace_dir }}
+    MAKEFLAGS=-j{{ orbbec_build_jobs }} colcon build --parallel-workers 1 --event-handlers console_direct- --cmake-args -DCMAKE_BUILD_TYPE=Release
+  args:
+    executable: /bin/bash
+  when: _orbbec_src is changed or not _orbbec_built.stat.exists
+  changed_when: true
+  notify: Restart orbbec camera
+
+- name: Install Orbbec's udev rules (USB access without root)
+  ansible.builtin.copy:
+    src: "{{ orbbec_workspace_dir }}/src/OrbbecSDK_ROS2/orbbec_camera/scripts/99-obsensor-libusb.rules"
+    dest: /etc/udev/rules.d/99-obsensor-libusb.rules
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload udev rules for orbbec
+
+- name: Let the service user open USB video devices
+  ansible.builtin.user:
+    name: "{{ orbbec_user }}"
+    groups: [video, plugdev]
+    append: true
+
+- name: Install the launch file (driver plus the mounting transform)
+  ansible.builtin.template:
+    src: xdrive_orbbec.launch.py.j2
+    dest: "{{ orbbec_workspace_dir }}/xdrive_orbbec.launch.py"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart orbbec camera
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: orbbec-camera.service.j2
+    dest: "/etc/systemd/system/{{ orbbec_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart orbbec camera
+
+- name: Enable and start the camera service
+  ansible.builtin.systemd:
+    name: "{{ orbbec_service_name }}"
+    enabled: true
+    state: started
+    daemon_reload: true

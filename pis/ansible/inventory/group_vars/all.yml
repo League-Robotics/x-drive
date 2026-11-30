@@ -5,9 +5,11 @@
 
 # ── The garage repo ───────────────────────────────────────
 # Roles use repo_root to find the ansible public key (config/keys) and the
-# in-repo ROS packages (services/ros/packages). Every playbook is in
-# pis/ansible/playbooks, five levels below the directory holding both repos.
-repo_root: "{{ (playbook_dir ~ '/../../../../../home-projects/busboom-home-network') | realpath }}"
+# in-repo ROS packages (services/ros/packages). pis/play.sh exports
+# HOME_NETWORK_REPO; without it, the path is worked out from this inventory
+# (five levels below the directory holding both repos). Not from playbook_dir:
+# inside the imported garage playbook that is the garage's directory.
+repo_root: "{{ lookup('ansible.builtin.env', 'HOME_NETWORK_REPO') or ((inventory_dir ~ '/../../../../../home-projects/busboom-home-network') | realpath) }}"
 
 # ── ROS ───────────────────────────────────────────────────
 ros_version: kilted            # Ubuntu 24.04
@@ -46,6 +48,8 @@ install_gazebo: false
 install_rplidar: false         # local role, pis/ansible/roles/rplidar
 
 # ── Fleet packages (garage roles/fleet_packages) ──────────
-fleet_org: LeagueRobotics
+fleet_org: League-Robotics     # with the hyphen; "LeagueRobotics" does not exist on GitHub
 fleet_topic: fleet-ros-package
+# Collection searches GitHub with `gh` on the control machine. On 2026-11-29
+# no repo in the org carries the topic, so nothing is distributed.
 fleet_collect: true

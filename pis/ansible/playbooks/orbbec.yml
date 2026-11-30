@@ -1,0 +1,9 @@
+---
+# Orbbec depth camera driver (pis/ansible/roles/orbbec).
+#   ./pis/play.sh playbooks/orbbec.yml --limit vidar
+- name: Install and run the Orbbec depth camera driver
+  hosts: ros_nodes
+  become: true
+  roles:
+    - role: orbbec
+      when: install_orbbec | default(false)

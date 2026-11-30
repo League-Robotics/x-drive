@@ -1,5 +1,5 @@
 # heimdall — Raspberry Pi 4, Ubuntu 24.04, ROS 2 Kilted.
-# Sensors: the camera (IMX296), and the lidar (Slamtec RPLIDAR C1).
+# Sensor: the camera (IMX296). The lidar moved to vidar on 2026-11-29.
 
 pi_model: "4"                  # read by pis/flash.sh
 wired_ip4: 10.77.0.155
@@ -28,5 +28,7 @@ cameras_list:
     frame_id: camera0_optical_frame
 
 # ── Lidar ─────────────────────────────────────────────────
-# Publishes /scan. Idle until the lidar's USB adapter is plugged in.
-install_rplidar: true
+# On vidar since 2026-11-29. The rplidar role's files are still on this Pi
+# (/opt/rplidar_ws half built, rplidar.service); the service only starts when
+# a lidar is plugged in here.
+install_rplidar: false

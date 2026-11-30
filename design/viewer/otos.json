@@ -1,0 +1,21 @@
+{
+  "variant": "otos",
+  "title": "OTOS mount v5, floor side up",
+  "sub": "The printed mount alone, turned upside down: the floor side is UP, as it comes off the printer. Nut pockets and rivet pins on top; the face that goes against the bent plate is underneath. v5: the nut blocks are taken down 1.1 over the board (Eric) for the resistors. NOT printed yet (v4 was).",
+  "groups": [
+    { "name": "Printed", "items": [
+      { "id": "mount", "label": "OTOS mount", "note": "28 × 43 × 9.5. Slab 1.0; shoulders 6 dia × 4.0; rivet pins 2.8 dia × 4.5; two ribs 3 × 2; a nut block each side with two hex pockets, 7.2 across flats × 4.0 deep. v5: the nut blocks stop 1.1 above the board wherever they are over it; outside the board's edge they are still full height.", "move": 0, "meshes": [["mount", "#f2c230"]] }
+    ]},
+    { "name": "Bought (switch on to see the fit)", "items": [
+      { "id": "nuts", "label": "M4 nuts × 4", "note": "3 thick (Eric); 7.0 across flats is a GUESS", "move": 0.5, "meshes": [["nuts", "#b9c0c6"]] },
+      { "id": "resistors", "label": "Resistors (Eric's red dots)", "note": "1.6 × 0.8 × 1.0 high stand-ins at about ±5 along the arm, 10.7 from the centre line: APPROXIMATE, read off Eric's screenshot. Really on one edge only; all four drawn because the board can go on either way.", "move": 1.2, "meshes": [["resistors", "#ff2a1a"]] },
+      { "id": "board", "label": "OTOS board", "note": "Stand-in: 26 square (Eric) × 1.5, holes 3.5 at 20 (Eric), Qwiic blocks 3.1 high, lens 1.5. The small parts on the board (resistors, LED) are NOT modelled.", "mode": "ghost", "move": 1.2, "meshes": [["board", "#c8102e"]] },
+      { "id": "screws", "label": "M4 × 8 screws × 4", "note": "Button heads, down through the bent plate (up from underneath in this view)", "move": -1.2, "meshes": [["screws", "#8a939b"]] }
+    ]},
+    { "name": "Context", "items": [
+      { "id": "plate", "label": "Bottom bent plate", "note": "goBILDA 1108-0002-0003, from the vendor STEP. The mount sits under its wheel arm.", "mode": "ghost", "move": -0.8, "meshes": [["plate", "#9fb3c8"]] }
+    ]}
+  ],
+  "axes": "<b>x</b> along the wheel arm, toward the wheel; 0 is the arm's big hole.<br><b>y</b> across the arm.<br><b>z</b> up in this view = toward the FLOOR on the robot; 0 is the underside of the bent plate",
+  "status": "<b>Eric's numbers:</b> board holes, thicknesses, 26 square, slab 1, shoulders 4, pins 4.5, nuts 3, plate 23 above the floor.<br><b>Guessed:</b> nut 7.0 across flats.<br><b>Open:</b> Eric to check the v5 resistor relief before a reprint."
+}

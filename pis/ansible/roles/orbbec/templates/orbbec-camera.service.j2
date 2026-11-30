@@ -1,0 +1,16 @@
+[Unit]
+# Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/orbbec).
+Description=ROS {{ ros_version }} Orbbec depth camera driver (/{{ orbbec_camera_name }}/...)
+After=network-online.target
+
+[Service]
+Type=simple
+User={{ orbbec_user }}
+Environment=ROS_DOMAIN_ID={{ ros_domain_id }}
+Environment=ROS_LOCALHOST_ONLY=0
+ExecStart=/bin/bash -c 'source /opt/ros/{{ ros_version }}/setup.bash && source {{ orbbec_workspace_dir }}/install/setup.bash && exec ros2 launch {{ orbbec_workspace_dir }}/xdrive_orbbec.launch.py'
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

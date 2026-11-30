@@ -1,11 +1,25 @@
 ---
 # Slamtec RPLIDAR C1 on its USB adapter (Silicon Labs CP2102N, 10c4:ea60).
 # Enable with `install_rplidar: true` in the host's host_vars.
-rplidar_apt_package: "ros-{{ ros_version }}-rplidar-ros"
-rplidar_launch_file: rplidar_c1_launch.py   # C1: 460800 baud, Standard scan mode
+#
+# Built from Slamtec's source, not the apt package: ros-kilted-rplidar-ros is
+# 2.1.0 with SDK 1.12, which reads the C1's serial number and health but cannot
+# start a scan ("Cannot start scan: 80008002", heimdall 2026-11-29) and has no
+# C1 launch file.
+rplidar_repo: https://github.com/Slamtec/rplidar_ros.git
+rplidar_version: 24cc9b6dea97e045bda1408eaa867ce730fd3fc3   # branch ros2, 2026-11-29
+rplidar_workspace_dir: /opt/rplidar_ws        # own workspace, not the fleet's /opt/ros_ws
+rplidar_launch_file: rplidar_c1_launch.py     # C1: 460800 baud, Standard scan mode
 rplidar_usb_vendor_id: "10c4"
 rplidar_usb_product_id: "ea60"
-rplidar_serial_link: rplidar                # /dev/rplidar
+rplidar_serial_link: rplidar                  # /dev/rplidar
 rplidar_frame_id: laser
 rplidar_service_name: rplidar
 rplidar_user: "{{ ansible_managed_user | default('ansible') }}"
+
+# ── How the lidar is mounted ──────────────────────────────
+# A static transform rplidar_parent_frame -> rplidar_frame_id. Yaw is the
+# direction of the scan's zero angle, radians, anticlockwise from robot-forward.
+rplidar_parent_frame: base_link
+rplidar_mount_xyz: [0.0, 0.0, 0.0]     # metres
+rplidar_mount_yaw: 0.0

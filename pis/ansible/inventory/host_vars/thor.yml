@@ -8,6 +8,7 @@ wired_ip4: 10.77.0.156
 install_joy: true
 
 # ── REV Hub and X-drive ───────────────────────────────────
+# Hub ports, pin order and limits: design/vendor/rev/PINOUT.md
 # Copied 2026-11-29 from baldur, the Pi that drove this robot before
 # (busboom-home-network services/ros/ansible/inventory/host_vars/baldur.yml,
 # which has the reasons for each number). Same hub, motors and wiring are
@@ -30,7 +31,19 @@ xdrive_max_power: 24000
 xdrive_cmd_timeout_ms: 500
 xdrive_wheel_signs: "[1,-1,1,-1]"    # [fl, fr, rl, rr]
 xdrive_wheel_scales: "1,1,1,1"
-xdrive_motor_ports: "[2,3,1,0]"      # hub port for [fl, fr, rl, rr]
+# Eric, 2026-11-29: port 0 front left, 1 front right, 2 rear left, 3 rear right
+# (not baldur's 2,3,1,0). Signs below are still baldur's, not checked here.
+xdrive_motor_ports: "[0,1,2,3]"      # hub port for [fl, fr, rl, rr]
+
+# ── IMU, heading and position hold (2026-11-29) ───────────
+# The hub node reads the hub's BNO055 and the encoders every tick and holds
+# heading (IMU) and position (encoders) when not commanded. One IMU read is
+# about 10 ms of the hub's serial line, so the loop runs at 40 Hz, not 50.
+xdrive_local_apply_hz: 40
+xdrive_feedback_rate_hz: 20        # /wheel_states and /imu
+# Extra revhub_node arguments (gains: --hold-yaw-kp, --hold-yaw-kd,
+# --hold-pos-kp; --imu-yaw-sign). Gains at 0 = IMU published, nothing held.
+xdrive_revhub_extra_args: "--hold-yaw-kp 0 --hold-yaw-kd 0 --hold-pos-kp 0"
 
 # DDS peers for the drive services: this Pi, and heimdall over the robot's
 # wired network (so the sensor data does not depend on Wi-Fi).

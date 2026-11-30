@@ -1,0 +1,33 @@
+# Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/rplidar).
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    driver = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory("rplidar_ros"), "launch", "{{ rplidar_launch_file }}")
+        ),
+        launch_arguments={
+            "serial_port": "/dev/{{ rplidar_serial_link }}",
+            "frame_id": "{{ rplidar_frame_id }}",
+        }.items(),
+    )
+    # Where the lidar sits on the robot.
+    mount = Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name="{{ rplidar_frame_id }}_mount",
+        arguments=[
+            "--x", "{{ rplidar_mount_xyz[0] }}", "--y", "{{ rplidar_mount_xyz[1] }}", "--z", "{{ rplidar_mount_xyz[2] }}",
+            "--roll", "0", "--pitch", "0", "--yaw", "{{ rplidar_mount_yaw }}",
+            "--frame-id", "{{ rplidar_parent_frame }}",
+            "--child-frame-id", "{{ rplidar_frame_id }}",
+        ],
+    )
+    return LaunchDescription([driver, mount])

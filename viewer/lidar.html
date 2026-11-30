@@ -126,6 +126,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
         <a href="../design/README.md">Design notes</a>
         <a href="frame.html" id="nav-frame">Frame mock-up</a>
         <a href="lidar.html" id="nav-lidar">Lidar pavilion</a>
+        <a href="otos.html" id="nav-otos">OTOS mount</a>
       </nav>
       <h1 id="title"></h1>
       <p class="sub" id="sub"></p>
@@ -177,7 +178,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
         <b>From vendor CAD:</b> TETRIX verticals; goBILDA rails, end flats, bent plates. Socket position from the bent plate and the end-flat edge.<br>
         <b>Guessed:</b> motors, wheels and crossbars (stand-ins). The rest follows the approved chassis drawing.<br>
         <b>Shelf and top brackets:</b> plug-only v2 with tapped 6-32 holes.<br>
-        <b>Electronics:</b> hub size from REV; converter and battery holder sizes and all positions scaled off the photos (guesses).<br>
+        <b>Electronics:</b> hub from REV's CAD; converter and battery holder sizes and all positions scaled off the photos (guesses).<br>
         <b>Open:</b> crossbar part and fixing; middle plate on standoffs (not drawn); shelf material.
       </div>
     </div>
@@ -210,9 +211,17 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
     { name: 'Printed: beam sockets', items: C.map(c => (
       { id: 'socket_' + c, label: 'Socket, ' + corner[c], note: c[0] === 'f' ? 'v4: foot = bent-plate outline, steps up 5 mm over the rail flange + top flat' : 'v4: steps up 2.5 mm, over the rail flange only (no top flat at the back)', move: -0.3, meshes: [['socket_' + c, GREEN]] })) },
     { name: 'Printed: top brackets', items: C.map(c => (
-      { id: 'top_' + c, label: 'Top bracket, ' + corner[c], note: 'Plug-only v2 (tapped 6-32), ledge under the crossbar', meshes: [['top_' + c, GREEN]] })) },
+      { id: 'top_' + c, label: 'Top bracket, ' + corner[c], note: 'Plug-only v2, ledge under the top plate (2 × M4 button heads each)', meshes: [['top_' + c, GREEN]] })) },
     { name: 'Printed: shelf brackets', items: C.map(c => (
       { id: 'shelfbr_' + c, label: 'Shelf bracket, ' + corner[c], note: 'Plug-only v2: two 6-32 screws per hole, threaded into tapered holes', meshes: [['shelfbr_' + c, GREEN]] })) },
+    { name: 'Top plate', items: [
+      { id: 'top_plate', label: 'Aluminium top plate', note: 'About 308 × 273 (read off the photo); thickness 3.2 GUESS. On the vertical tops and top-bracket ledges', move: 1.6, meshes: [['top_plate', ALU]] },
+      { id: 'top_screws', label: 'Plate screws (8)', note: 'M4 button heads into the top brackets, drilled with the plate template: 52.3 in from the side edge, 6.5 and 25.5 in from the end edge', move: 2.2, meshes: [['top_screws', '#e9edf0']] },
+      ...[['front','front'],['centre','centre'],['back','back'],['left','left'],['right','right']].map(([k, l]) => (
+        { id: 'tlego_' + k, label: 'LEGO plate, top ' + l, note: '11 × 19 Technic plate (88 × 152); three in a row front to back, one each side. Which end is the front is not known', move: 2.2, meshes: [['tlego_' + k, '#2b2b2b']] })),
+      { id: 'tlego_screws_fitted', label: 'LEGO screws, fitted (4)', note: 'Button heads through LEGO holes into the plate (photo 113750)', move: 2.8, meshes: [['tlego_screws_fitted', '#e9edf0']] },
+      { id: 'tlego_screws_new', label: 'LEGO screws, not fitted yet (4)', note: 'Holes are there; straight across each outer plate from its fitted screw (Eric)', move: 2.8, meshes: [['tlego_screws_new', '#ff7a00']] },
+    ]},
     { name: 'LEGO deck', items: [
       ...[['fl','front left'],['fr','front right'],['ml','middle left'],['mr','middle right']].map(([k, l]) => (
         { id: 'adapt_' + k, label: 'LEGO adapter, ' + l, note: 'Printed 88 × 48 × 8: 4 × M4 cap screws sunk in, to the flat; Technic pin holes on top', move: 0.4, meshes: [['adapt_' + k, GREEN]] })),
@@ -220,7 +229,11 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
       { id: 'lego_right', label: 'LEGO plate, right', note: 'as left', move: 0.8, meshes: [['lego_right', '#d8312a']] },
     ]},
     { name: 'Electronics and power', items: [
-      { id: 'hub', label: 'Expansion hub', note: 'REV 143 × 103 (drawing) × 29.5; position GUESSED from photo 154312', move: 0.5, meshes: [['hub', '#e8682a']] },
+      { id: 'hub', label: 'Expansion hub', note: 'REV-31-1153 from REV\'s STEP, 143 × 103 × 29.5 (Eric\'s tape: about 144 × 104). Mini USB faces the front. Position GUESSED from photo 154312', move: 0.5, meshes: [['hub', '#e8682a']] },
+      { id: 'hub_usb', label: 'Mini USB plug', note: 'GUESS: plug body 11 × 8, 26 out of the hub\'s front face (photo 150836)', move: 0.5, meshes: [['hub_usb', '#222222']] },
+      { id: 'otos_mount', label: 'OTOS mount', note: 'Printed v4 (1 mm slab, rivet pins): under the front-right bottom bent plate\'s wheel arm, 4 × M4 down through the plate into nuts in pockets, sensor between them. Corner is OUR PICK', move: -2, meshes: [['otos_mount', GREEN]] },
+      { id: 'otos_board', label: 'OTOS sensor', note: 'SparkFun Optical Tracking Odometry Sensor, face down, square to the bent plate (45° to the robot), lens 15 above the floor (plate 23 above it, Eric)', move: -2.6, meshes: [['otos_board', '#c8102e']] },
+      { id: 'otos_hw', label: 'OTOS mount screws', note: '4 × M4 × 8 button head from the top + plain nut in a pocket. The board is held by four melted plastic rivets, no screws', move: -3, meshes: [['otos_hw', '#e9edf0']] },
       { id: 'converter', label: 'Buck converter', note: 'GUESS: HN1802412, size scaled off the photo (no datasheet found)', move: 0.5, meshes: [['converter', '#a9b0b6']] },
       { id: 'makita', label: 'Makita battery holder', note: 'GUESS: size and place scaled off the photo', move: 0.5, meshes: [['makita', '#1f7f86']] },
       { id: 'switch_frame', label: 'Switch frame', note: 'Printed v2: sits on the back flat, 2 mm off the left rail web; 4 × 6-32 × 5/16 up from under the flat into tapered holes', move: 0.5, meshes: [['switch_frame', GREEN]] },
@@ -228,9 +241,8 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
     ]},
     { name: 'Frame (TETRIX)', items: [
       ...C.map(c => ({ id: 'vertical_' + c, label: 'Vertical, ' + corner[c], note: 'TETRIX MAX channel 288 mm (39068), open side inward', move: 1, meshes: [['vertical_' + c, ALU]] })),
-      { id: 'xbar_front', label: 'Crossbar, front', note: 'GUESS: placeholder low-side U 48 × 12', move: 1.6, meshes: [['xbar_front', '#aeb6bd']] },
-      { id: 'xbar_back', label: 'Crossbar, back', note: 'GUESS: as front', move: 1.6, meshes: [['xbar_back', '#aeb6bd']] },
-      { id: 'shelf', label: 'Shelf', note: 'Placeholder plate; material not chosen', mode: 'ghost', move: 0.8, meshes: [['shelf', '#7fa7d6']] },
+      { id: 'shelf', label: 'Second shelf', note: 'Same outline as the top plate (about 308 × 273), a 33 × 33 notch at each corner for the vertical, 2 holes per corner as the top plate. Thickness 3.2 GUESS', move: 0.8, meshes: [['shelf', ALU]] },
+      { id: 'shelf_screws', label: 'Shelf screws (8)', note: 'M4 button heads into the shelf brackets, same positions as the top plate', move: 1.2, meshes: [['shelf_screws', '#e9edf0']] },
     ]},
     { name: 'Chassis (goBILDA)', items: [
       { id: 'rail_left', label: 'Rail, left', note: '1120-0011-0288 U-channel, open side out', move: -1, meshes: [['rail_left', '#b9c0c6']] },
@@ -242,7 +254,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
       ...C.map(c => ({ id: 'bentT_' + c, label: 'Bent plate top, ' + corner[c], note: '1108-0002-0003, inside the rail under its top flange', move: -0.6, meshes: [['bentT_' + c, '#9fb3c8']] })),
       ...C.map(c => ({ id: 'bentB_' + c, label: 'Bent plate bottom, ' + corner[c], note: '1108-0002-0003', move: -1.4, meshes: [['bentB_' + c, '#9fb3c8']] })),
       ...C.map(c => ({ id: 'motor_' + c, label: 'Motor, ' + corner[c], note: 'GUESS: Ø37 Yellow Jacket stand-in', mode: 'ghost', move: -1, meshes: [['motor_' + c, '#e6c229']] })),
-      ...C.map(c => ({ id: 'wheel_' + c, label: 'Omni wheel, ' + corner[c], note: 'GUESS: 96 mm stand-in', mode: 'ghost', move: -1, meshes: [['wheel_' + c, '#3a3f44']] })),
+      ...C.map(c => ({ id: 'wheel_' + c, label: 'Omni wheel, ' + corner[c], note: '89 mm stand-in: follows from Eric\'s 23 floor-to-plate if the axle is at mid rail height; not measured', mode: 'ghost', move: -1, meshes: [['wheel_' + c, '#3a3f44']] })),
     ]},
   ];
   // keep only the parts this version has
@@ -326,8 +338,8 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
     it.group = new THREE.Group(); scene.add(it.group);
     it.parts = it.meshes.map(([name, color]) => {
       const g = geometry(MESHES[name]);
-      const mat = new THREE.MeshStandardMaterial({ color, roughness: /^(vertical|xbar)/.test(name) ? 0.4 : 0.7,
-        metalness: /^(vertical|xbar)/.test(name) ? 0.45 : 0.0,
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: /^(vertical|top_plate|top_screws|tlego_screws|shelf$|shelf_screws)/.test(name) ? 0.4 : 0.7,
+        metalness: /^(vertical|top_plate|top_screws|tlego_screws|shelf$|shelf_screws)/.test(name) ? 0.45 : 0.0,
         clippingPlanes: planes, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
       const mesh = new THREE.Mesh(g, mat); mesh.userData.item = it;
       const back = new THREE.Mesh(g, cutMat);

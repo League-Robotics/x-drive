@@ -1,0 +1,37 @@
+# Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/orbbec).
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch_ros.actions import Node
+
+LAUNCH_ARGS = {
+    "camera_name": "{{ orbbec_camera_name }}",
+{% for a in orbbec_launch_args %}
+    "{{ a.split(':=')[0] }}": "{{ a.split(':=')[1] }}",
+{% endfor %}
+}
+
+
+def generate_launch_description():
+    driver = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory("orbbec_camera"), "launch", "{{ orbbec_launch_file }}")
+        ),
+        launch_arguments=LAUNCH_ARGS.items(),
+    )
+    # Where the camera sits on the robot. {{ 'Mounted upside down: half a turn about its forward axis.' if orbbec_upside_down else 'Mounted upright.' }}
+    mount = Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name="{{ orbbec_camera_name }}_mount",
+        arguments=[
+            "--x", "{{ orbbec_mount_xyz[0] }}", "--y", "{{ orbbec_mount_xyz[1] }}", "--z", "{{ orbbec_mount_xyz[2] }}",
+            "--roll", "{{ '3.14159265' if orbbec_upside_down else '0' }}", "--pitch", "0", "--yaw", "0",
+            "--frame-id", "{{ orbbec_parent_frame }}",
+            "--child-frame-id", "{{ orbbec_camera_name }}_link",
+        ],
+    )
+    return LaunchDescription([driver, mount])

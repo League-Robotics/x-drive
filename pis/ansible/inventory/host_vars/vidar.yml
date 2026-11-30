@@ -1,0 +1,54 @@
+# vidar — Raspberry Pi 5 (8 GB), Ubuntu 24.04, ROS 2 Kilted.
+# The garage fleet's Pi 5, put on the robot 2026-11-29. It keeps its garage
+# Wi-Fi address (192.168.4.144). Sensors: the lidar (Slamtec RPLIDAR C1) and
+# the 3D camera (Orbbec Gemini 2), both on USB.
+#
+# The garage inventory still lists vidar too. Do not run the garage's wired
+# play against it while it is on the robot: that puts 192.168.5.144/23 back
+# on eth0, which is the Wi-Fi's own subnet on a cable that does not reach it.
+
+pi_model: "5"                  # read by pis/flash.sh
+wired_ip4: 10.77.0.144
+
+# vidar's two CSI cameras (garage host_vars) are not managed from here.
+install_cameras: false
+
+# ── Lidar ─────────────────────────────────────────────────
+# Publishes /scan. Idle until the lidar's USB adapter is plugged in.
+install_rplidar: true
+# base_link is the centre of the robot at floor level, x forward.
+# Mounted dead centre, cable out the back (Eric, 2026-11-29). The scan's zero
+# angle points to the REAR: matching the scan against the depth camera gave
+# 176 degrees (2026-11-29, 6 cm median error); taken as a square 180.
+# Height not measured: the same fit put the scan plane within 5 cm of the
+# camera's height. It does not matter for 2D mapping.
+rplidar_mount_xyz: [0.0, 0.0, 0.31]
+rplidar_mount_yaw: 3.14159265
+
+# ── 3D camera ─────────────────────────────────────────────
+# Orbbec Gemini 2 on USB 3. Publishes /camera/color/image_raw,
+# /camera/depth/image_raw and /camera/depth/points.
+# Mounted upside down for now (Eric, 2026-11-29): set false when it is turned
+# the right way up.
+install_orbbec: true
+orbbec_upside_down: true
+# Centred left to right, pointing straight ahead, 31 cm above the floor (Eric,
+# 2026-11-29). Forward offset from the robot's centre not measured: 0.20 m is
+# from matching the depth data against the lidar scan.
+orbbec_mount_xyz: [0.20, 0.0, 0.31]
+# The camera is on a USB 2 link (480 Mb/s, driver log "usb connect type:
+# USB2.0", 2026-11-29). With the driver's defaults (colour 1280x720, infrared
+# on) depth never starts on that link. These do: infrared off, small profiles.
+# It is in a blue USB 3 port; the USB-C adapter on its cable is the suspect
+# (Eric, 2026-11-29). When the log says USB3.x, delete this list to go back
+# to the role's default.
+orbbec_launch_args:
+  - enable_point_cloud:=true
+  - enable_colored_point_cloud:=false
+  - enable_ir:=false
+  - color_width:=640
+  - color_height:=360
+  - color_fps:=15
+  - depth_width:=640
+  - depth_height:=400
+  - depth_fps:=15

@@ -1,10 +1,44 @@
 ---
-- name: Install rplidar_ros
+- name: Remove the apt rplidar_ros (too old for the C1; see defaults)
   ansible.builtin.apt:
-    name: "{{ rplidar_apt_package }}"
+    name: "ros-{{ ros_version }}-rplidar-ros"
+    state: absent
+
+- name: Install build tools
+  ansible.builtin.apt:
+    name:
+      - git
+      - build-essential
+      - python3-colcon-common-extensions
     state: present
     update_cache: true
     cache_valid_time: 3600
+
+- name: Fetch Slamtec rplidar_ros at the pinned commit
+  ansible.builtin.git:
+    repo: "{{ rplidar_repo }}"
+    dest: "{{ rplidar_workspace_dir }}/src/rplidar_ros"
+    version: "{{ rplidar_version }}"
+  register: _rplidar_src
+
+- name: Check for an existing build
+  ansible.builtin.stat:
+    path: "{{ rplidar_workspace_dir }}/install/rplidar_ros"
+  register: _rplidar_built
+
+- name: Build rplidar_ros with colcon (single job; several minutes on a Pi 4)
+  ansible.builtin.shell: |
+    set -eo pipefail
+    source /opt/ros/{{ ros_version }}/setup.bash
+    cd {{ rplidar_workspace_dir }}
+    # One compile job: four parallel C++ compiles ran heimdall out of memory
+    # (SSH dead for minutes, 2026-11-29).
+    MAKEFLAGS=-j1 colcon build --packages-select rplidar_ros --parallel-workers 1 --cmake-args -DCMAKE_BUILD_TYPE=Release
+  args:
+    executable: /bin/bash
+  when: _rplidar_src is changed or not _rplidar_built.stat.exists
+  changed_when: true
+  notify: Restart rplidar
 
 - name: Let the service user open serial ports
   ansible.builtin.user:
@@ -20,6 +54,15 @@
     group: root
     mode: "0644"
   notify: Reload udev rules
+
+- name: Install the launch file (driver plus the mounting transform)
+  ansible.builtin.template:
+    src: xdrive_rplidar.launch.py.j2
+    dest: "{{ rplidar_workspace_dir }}/xdrive_rplidar.launch.py"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart rplidar
 
 - name: Install the systemd unit
   ansible.builtin.template:

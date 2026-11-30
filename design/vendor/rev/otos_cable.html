@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hub I2C to OTOS adapter cable</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f5f2; --fg:#1c1c1c; --mut:#666; --line:#cfcbc2; --card:#fff; --warn:#b45309; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17181a; --fg:#ececec; --mut:#a0a0a0; --line:#3a3c40; --card:#212326; --warn:#f0a94a; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.45 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  h2 { font-size:19px; margin:34px 0 8px; }
+  p { margin:8px 0; }
+  .mut { color:var(--mut); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:14px 0; }
+  .warn { border-left:5px solid var(--warn); }
+  table { border-collapse:collapse; width:100%; margin:8px 0; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); font-weight:600; }
+  .sw { display:inline-block; min-width:74px; text-align:center; padding:5px 10px; border-radius:6px; font-weight:600; border:1.5px solid #0006; }
+  .black { background:#111; color:#fff; border-color:#888; }
+  .red { background:#d9262b; color:#fff; }
+  .white { background:#fafafa; color:#111; }
+  .blue { background:#2a55c4; color:#fff; }
+  .yellow { background:#f2c200; color:#111; }
+  .sig { font-weight:700; }
+  .arrow { color:var(--mut); font-size:20px; }
+  svg { max-width:100%; height:auto; }
+  svg text { fill:var(--fg); font-family:inherit; }
+  code { font-size:.92em; }
+  a { color:inherit; }
+</style>
+</head>
+<body>
+<main>
+<h1>Hub I2C to OTOS adapter cable</h1>
+<p class="mut">REV Expansion Hub I2C port (JST PH, 2.0 mm) to SparkFun OTOS (Qwiic, JST SH, 1.0 mm). Made 2026-11-29.</p>
+
+<div class="card warn">
+<p><strong>Check ground with a meter before joining anything.</strong> By REV's drawing, the black wire of your cable is <em>not</em> ground: it lands on SCL, and yellow lands on GND. That has not been confirmed on the hub. If it is wrong the OTOS gets reverse power.</p>
+<p>Test: hub powered, your cable plugged into I2C 3, nothing on the other end. Find the end wire that the other three all read about +3.3 V against. That wire is ground. (SDA and SCL idle high, so all three read 3.3 V.)</p>
+<p>Yellow is ground: use chart A. Black is ground: use chart B.</p>
+</div>
+
+<h2>The socket, as in your photo</h2>
+<p class="mut">Hub turned so the printing is upside down, port labels on the left, key notches at the top of each socket. Signals from REV's drawing; wire colours from your photo.</p>
+<svg viewBox="0 0 640 250" role="img" aria-label="I2C socket with signals and your wire colours">
+  <text x="20" y="96" font-size="15">I2C 3</text>
+  <text x="20" y="116" font-size="12" opacity=".65">label side</text>
+  <text x="520" y="96" font-size="15">hub centre</text>
+  <rect x="120" y="50" width="380" height="80" rx="6" fill="#e9e7e1" stroke="#777" stroke-width="2"/>
+  <rect x="190" y="44" width="40" height="12" fill="#17181a" opacity=".55"/>
+  <rect x="390" y="44" width="40" height="12" fill="#17181a" opacity=".55"/>
+  <g font-size="15" font-weight="700" text-anchor="middle">
+    <text x="170" y="32">SCL</text><text x="265" y="32">SDA</text><text x="355" y="32">3.3V</text><text x="450" y="32">GND</text>
+  </g>
+  <g>
+    <rect x="160" y="78" width="20" height="24" fill="#c9a227" stroke="#555"/>
+    <rect x="255" y="78" width="20" height="24" fill="#c9a227" stroke="#555"/>
+    <rect x="345" y="78" width="20" height="24" fill="#c9a227" stroke="#555"/>
+    <rect x="440" y="78" width="20" height="24" fill="#c9a227" stroke="#555"/>
+  </g>
+  <g stroke-width="16" stroke-linecap="round">
+    <line x1="170" y1="118" x2="170" y2="200" stroke="#111"/>
+    <line x1="265" y1="118" x2="265" y2="200" stroke="#d9262b"/>
+    <line x1="355" y1="118" x2="355" y2="200" stroke="#fafafa"/>
+    <line x1="450" y1="118" x2="450" y2="200" stroke="#f2c200"/>
+  </g>
+  <g fill="none" stroke="#888" stroke-width="1">
+    <rect x="162" y="110" width="16" height="98" rx="8"/><rect x="347" y="110" width="16" height="98" rx="8"/>
+  </g>
+  <g font-size="13" text-anchor="middle">
+    <text x="170" y="232">black</text><text x="265" y="232">red</text><text x="355" y="232">white</text><text x="450" y="232">yellow</text>
+  </g>
+</svg>
+
+<h2>Chart A: yellow is ground (what REV's drawing says)</h2>
+<div class="card">
+<table>
+<tr><th>Signal</th><th>REV cable</th><th>Your cable</th><th></th><th>Join to Qwiic</th></tr>
+<tr><td class="sig">GND</td><td><span class="sw black">black</span></td><td><span class="sw yellow">yellow</span></td><td class="arrow">&rarr;</td><td><span class="sw black">black</span></td></tr>
+<tr><td class="sig">3.3V</td><td><span class="sw red">red</span></td><td><span class="sw white">white</span></td><td class="arrow">&rarr;</td><td><span class="sw red">red</span></td></tr>
+<tr><td class="sig">SDA</td><td><span class="sw white">white</span></td><td><span class="sw red">red</span></td><td class="arrow">&rarr;</td><td><span class="sw blue">blue</span></td></tr>
+<tr><td class="sig">SCL</td><td><span class="sw blue">blue</span></td><td><span class="sw black">black</span></td><td class="arrow">&rarr;</td><td><span class="sw yellow">yellow</span></td></tr>
+</table>
+</div>
+
+<h2>Chart B: black is ground (only if the meter says so)</h2>
+<div class="card">
+<table>
+<tr><th>Signal</th><th>REV cable</th><th>Your cable</th><th></th><th>Join to Qwiic</th></tr>
+<tr><td class="sig">GND</td><td><span class="sw black">black</span></td><td><span class="sw black">black</span></td><td class="arrow">&rarr;</td><td><span class="sw black">black</span></td></tr>
+<tr><td class="sig">3.3V</td><td><span class="sw red">red</span></td><td><span class="sw red">red</span></td><td class="arrow">&rarr;</td><td><span class="sw red">red</span></td></tr>
+<tr><td class="sig">SDA</td><td><span class="sw white">white</span></td><td><span class="sw white">white</span></td><td class="arrow">&rarr;</td><td><span class="sw blue">blue</span></td></tr>
+<tr><td class="sig">SCL</td><td><span class="sw blue">blue</span></td><td><span class="sw yellow">yellow</span></td><td class="arrow">&rarr;</td><td><span class="sw yellow">yellow</span></td></tr>
+</table>
+</div>
+
+<h2>Where each column comes from</h2>
+<ul>
+<li><strong>REV cable</strong> and the signal on each pin: REV's pinout drawing, <a href="hub_pinout.png">hub_pinout.png</a>, and <a href="PINOUT.md">PINOUT.md</a>. The drawing is of the Control Hub; REV says the Expansion Hub's ports are the same.</li>
+<li><strong>Your cable</strong>: photo <a href="../../photos/Exhub-20261129-173558.jpg">Exhub-20261129-173558.jpg</a>, plug in I2C 3, wires black, red, white, yellow from the label side.</li>
+<li><strong>Qwiic</strong>: SparkFun's standard, black GND, red 3.3V, blue SDA, yellow SCL (<a href="https://www.sparkfun.com/qwiic">sparkfun.com/qwiic</a>).</li>
+</ul>
+<p class="mut">Use I2C port 1, 2 or 3. Port 0 is shared with the internal IMU on hubs that have one.</p>
+</main>
+</body>
+</html>

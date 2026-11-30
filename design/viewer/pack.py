@@ -37,7 +37,7 @@ title = 'X-Drive frame mock-up'
 page = json.load(open(sys.argv[4])) if len(sys.argv) > 4 else {}
 title = page.get('title', title)
 view = {'variant': 'frame', 'title': title,
-        'sub': 'goBILDA chassis with its eight bent plates, four TETRIX verticals in beam sockets on the top bent plates, top brackets under two crossbars, shelf brackets carrying a shelf, and the hub, converter, battery holder and power switch.',
+        'sub': 'goBILDA chassis with its eight bent plates, four TETRIX verticals in beam sockets on the top bent plates, top brackets under the aluminium top plate with its five LEGO plates, shelf brackets carrying a shelf, and the hub, converter, battery holder and power switch.',
         'dims': ' × '.join(f'{d:.0f}' for d in hi - lo) + ' mm overall (W × L × H)',
         'target': [float(mid[0]), float(mid[1]), float(mid[2])],
         'span': float(max(hi - lo)), 'floor': float(lo[2]),

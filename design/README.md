@@ -10,6 +10,7 @@ Printed parts for the X-drive FTC robot. Follows the garage
 | `photos/` | Photos of the real robot. `python3 photos/server.py` serves a phone upload page on port 8765. Comparison pages: `python3 -m http.server 8772` from `design/`. |
 | `vendor/<brand>/*.STEP` | Official vendor CAD, downloaded unchanged. |
 | `vendor/<brand>/stl/` | STL conversions for OpenSCAD `import()`. Rebuild: `/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd tools/step_to_stl.py` |
+| `vendor/rev/PINOUT.md` | REV Expansion Hub (REV-31-1153) ports: pin order, voltage and current limits, how to hook things up. REV's diagram is `vendor/rev/hub_pinout.png`. Read it before wiring anything to the hub. |
 | `assembly/frame.scad` | Whole frame mock-up: chassis (guessed), verticals, sockets, brackets, crossbars, shelf. |
 | `viewer/` | 3D viewer build (garage 3D Viewer Reference): `bash design/viewer/build.sh` writes `viewer/frame.html` at the repo root. Serve the repo root (`python3 -m http.server 8773`) and open http://127.0.0.1:8773/viewer/frame.html |
 | `tools/` | Build scripts. |
@@ -110,6 +111,21 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
   The deck's missing holes by the leg slots are not symmetric, so the hat also skips their mirror images: the peg pattern
   is square and symmetric (Eric). Four pegs only (Eric), at (+-24, +-24), our pick. Printed upside
   down, tag face on the bed.
+- 2026-11-29: Top plate (Eric, photos `Top-20261129-1137*-Topplate-mounting`): an aluminium plate on the vertical tops,
+  8 M4 button heads into the top brackets (drilled with `plate_template`), and five 11 x 19 LEGO plates on it in a cross
+  (three in a row across the plate's short side, one more each end, turned 90), centred on the white centre mark.
+  8 screws through LEGO holes: the row's two end plates at their outer corner holes, the two turned plates at the third
+  hole in from their outer corners; 4 fitted, 4 holes still empty (straight across each plate, Eric's marked-up drawing).
+  Drawing: `tools/top_plate_svg.py` -> `scratch/top_plate/plan.svg`. In `assembly/frame.scad` v7 it replaces the two
+  placeholder crossbars. Read off the photo, not measured: plate about 308 x 273 (the model's verticals are 312.6 x 272
+  outside, so the plate screws sit 2.3 off the modelled ledges), thickness 3.2 guessed. Which end is the front is not known.
+- 2026-11-29: Second shelf (Eric): the same outline as the top plate, out to the edges, with the corners cut out for
+  the verticals: a 33 x 33 notch per corner (vertical 32 + 1, our pick) and the top plate's two 4.5 holes per corner
+  (52.3 from the side edge, 6.5 and 25.5 from the end edge), on the shelf brackets. `assembly/frame.scad` v8.
+  Paper template, two US Letter pages at full size, one per half:
+  `uv run --with reportlab python tools/shelf_template_pdf.py scratch/shelf/shelf_template.pdf`.
+  Each page is laid on its own side edge. The page cannot print the last 5 mm at the plate's ends (273 wide on a
+  279 page), so it carries a line 5 mm in from each end instead.
 
 ## Parts
 
@@ -119,5 +135,69 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
 | Shelf bracket | `parts/shelf_bracket/shelf_bracket.scad` | v1: open_back and plug variants, STLs ready to try |
 | Lidar pavilion | `parts/lidar_mount/lidar_mount.scad`, `lidar_legs.scad` | v5: v4 base plate kept; legs + feet printed 2026-11-28, deck printing 2026-11-29. Viewer `viewer/lidar.html` still shows v4 |
 | Tag hat | `parts/tag_hat/tag_hat.scad` | v1, STL ready, not printed. Pictures: `scratch/tag_hat/` |
+| OTOS mount | `parts/otos_mount/otos_mount.scad` | v4 printed 2026-11-29 (verlet, yellow); v5 drawn, waiting for Eric's check. Viewer `viewer/otos.html`. Page: `scratch/otos_mount/index.html` |
 
 Build all STLs and run the fit checks: `bash tools/make_parts.sh` (STLs go in `parts/*/stl/`).
+- 2026-11-29: Pi case plate (Eric): an 11 x 9 LEGO plate, one cell thick, for a CanaKit Raspberry Pi 5 case, which
+  overhangs it. Eric's numbers: two case holes about 3.5 dia, about 55 apart; M3 screws stick out 6.5 below the case;
+  nut 5.5 (read as across the flats). The screws go through the plate into nuts held in hex pockets in the bottom face
+  (5.8 across flats x 4 deep, 3.6 of plastic above the nut: our picks). Printed upside down: pin-hole cone on the case
+  face (the bed), pockets open upward. Screws on the centre row along the 11-hole direction (our pick, not confirmed);
+  4 pin holes left out beside them. `parts/pi_case_plate/`, drawing `scratch/pi_case_plate/drawing.png`.
+- 2026-11-29: OTOS mount (Eric; photos `Otos-20261129-15*-Otos-mount`, copied from the photos.home x-drive project).
+  SparkFun Optical Tracking Odometry Sensor. Eric's numbers: board holes 3.5 dia, 20 apart on centre; board 1.5 thick;
+  lens 1.5 off the board on the floor side; Qwiic connectors 3.1 off the other side; sensor at least 10 above the floor.
+  It cannot go at the front (the expansion hub fills it, mini USB sticking out); Eric: behind a wheel, next to the motor
+  on the angle, or on the plate / C channel, working round the bolts there. v1 (our pick of the three): a printed slab
+  under a BOTTOM bent plate's wheel arm, 2 x M4 button heads up through the arm's two holes 16 on the bend side of its
+  big hole (16 either side of centre) into nyloc nuts beside the motor; four posts down, board on their ends with
+  4 x M3 x 8 into 2.8 printed holes, sensor down, centred under the arm's big hole, turned 45 so its X / Y are square to
+  the robot. The same part fits all four corners; the model has it front right (our pick).
+  NOT MEASURED: floor to the underside of the bottom bent plate, 26.5 from the mock-up (96 wheel, itself a guess); the
+  slab thickness (4.5) follows from it with the lens 15 above the floor (our pick). Not confirmed: that those two holes
+  are free on the real plate; the 10 to 27 working range (from memory of SparkFun's guide); the 25.4 board outline.
+  Eric's STL (`~/Downloads/Sparkfun OTOS Optical Flow Mount.stl`) is a LEGO-beam mount for the same board (55.6 x 47.6 x
+  7.6, four pegs 20 apart, window under the sensor); looked at for the board pattern, not used.
+- 2026-11-29: Expansion hub (Eric's tape: about 144 across the front, 104 deep; photos 150713, 150722). REV's own STEP
+  `vendor/rev/REV-31-1153.STEP` (143 x 103 x 29.5) replaces the box in `assembly/frame.scad` v9: top up, mini USB to the
+  front, motor / battery end on the robot's left (photo 150836), plus a stand-in USB plug (size guessed). Its position
+  front to back is still the old guess. STL made with a coarser mesh than `tools/step_to_stl.py` (0.2 linear, 0.5 angular).
+- 2026-11-29: OTOS mount, Eric's answers: floor to the underside of the bottom bent plate is **23** (measured); the two
+  M4 holes are free; the board need not be square to the robot ("the only thing you need to know is which way it's
+  aligned"), so it is square to the bent plate, 45 to the body. Lens now 12 above the floor (our pick), slab 4.0, part
+  34 x 40 x 8. The wheel stand-in in `assembly/frame.scad` is 89 dia, which follows from the 23 if the axle is at mid
+  rail height (not measured). Open: how far the motor's two screws stick down at the arm's wheel end (slab edge 4.5,
+  board corner 4.7 from their centres).
+- 2026-11-29: OTOS mount v2 (Eric): only about 1 mm of plastic under the bent plate, not 4 ("you're wasting some
+  space"), and no screws in the board: plastic rivets. Each post is a shoulder larger than 3 that the board rests on
+  (off the slab by the Qwiic connectors' 3), then a pin "somewhat less than 3" through the board hole, 4.5 long, so 3
+  past the board, melted down. Ours: pin 2.8, shoulder 6 dia x 3.5, and two ribs (3 wide x 2 high) under the slab along
+  the rows of posts, because a 1 mm slab alone is floppy; they put the Qwiic connectors along the arm, cable toward the
+  bend. Lens now 15.5 above the floor; pin ends 14 above it before melting. Part 34 x 40 x 9.
+- 2026-11-29: OTOS mount v3 (Eric: too much cantilever; move it back from the wheel, at least three screws). Four M4s,
+  in all four of the arm's bend-side corner holes (16 and 8 back from its big hole, 16 either side of centre); the
+  sensor sits midway between the two rows, 12 back from the big hole, so the board is flanked by screws and nothing
+  overhangs. Part 28 x 40 x 9. Not confirmed: that the 8-back pair of holes is free (Eric confirmed the 16-back pair).
+  The M4 heads lie 1.3 above the board and 0.5 inside its edge, so the screws go in before the board is riveted and
+  stay captive. The motor's screw ends are now 13 clear, so that question is closed.
+- 2026-11-29: OTOS mount v4 (Eric): all four holes are free. Screws turned round: heads on top of the plate, nuts on
+  the bottom, so the screws come out and the board is riveted on before the mount is fitted. Eric: nuts are 3.3 thick
+  (typed "33 mm"), maybe 1 more for a washer. Ours: the nuts sit in hex pockets (7.2 across flats, nut AF 7.0 guessed)
+  in a block each side, as tall as the shoulders (3.5), so the block ends at the board's top face; the board covers 0.9
+  of each pocket and traps the nuts. A nyloc (5) or a washer under the nut does not fit without 1 more of gap, so a
+  washer goes under the head. M4 x 8 ends 1.3 past the nut, 1.3 outside the board's edge. Part 31 x 43 x 9 (the nut
+  blocks stand 1.5 past the plate's edges).
+- 2026-11-29: OTOS mount, Eric's corrections to v4: the nuts are 3 thick (not 3.3), and the shoulders the board sits on
+  are 4 high (at least 3; 4 leaves room for washers). Lens 15.0 above the floor, pin ends 13.5 before melting, part
+  28 x 43 x 9.5. The pockets are still hexagons, 4 deep, so a washer does not go in beside the nut; washers under the
+  heads, unless Eric wants round open recesses and a wrench instead.
+- 2026-11-29: OTOS mount v4 printed (verlet). Eric: the opening between the nut blocks is not enough for the
+  surface-mount resistors on the board's connector face: one about 0.5 high, the larger a full 1, just inboard of the
+  nut pockets' inner corners (his marked-up screenshot: about +-5 along the arm, 10.7 from the centre line; on one edge
+  only, but the board can go on either way). "Go down about 1 mm"; a wall may stay between the pocket corner and the
+  cut. v5: the nut blocks stop 1.3 above the board everywhere they are over it (to 0.3 past its edge); outside the
+  board they are still full height, so the pockets keep full walls for 2.7 of the 3 nut. Mount-only viewer, floor side
+  up: `viewer/otos.html` (`viewer/build_otos.sh`, resistor stand-ins in red). Pictures `scratch/otos_mount/relief_*.png`.
+- 2026-11-29: OTOS mount v5, Eric's numbers: the board is exactly 26 x 26 (was a 25.4 guess), and the whole part of
+  each nut block that is over the board comes down 1.1 (was our 1.3). Pocket walls full height for 2.9 of the 3 nut.
+

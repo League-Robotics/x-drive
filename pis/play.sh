@@ -8,6 +8,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOME_NET="${HOME_NETWORK_REPO:-$(cd "${HERE}/../../../home-projects/busboom-home-network" && pwd)}"
+export HOME_NETWORK_REPO="$HOME_NET"   # repo_root in the inventory
 for key in ROBOT_GARAGE_WIFI_PASSWORD ROS_PASSWORD; do
   [[ -n "${!key:-}" ]] && continue
   v="$(grep -E "^(export[[:space:]]+)?${key}=" "${HOME_NET}/.env" | tail -1 || true)"; v="${v#*=}"
@@ -16,5 +17,9 @@ for key in ROBOT_GARAGE_WIFI_PASSWORD ROS_PASSWORD; do
   export "${key}=${v}"
 done
 [[ -f "${HOME_NET}/config/files/ansible" ]] || { echo "ERROR: run 'dotconfig key load ansible' in ${HOME_NET}." >&2; exit 1; }
+# The garage playbook runs `python3 collect_fleet_packages.py` on this machine
+# and needs PyYAML; the Python that Ansible itself runs in (pipx venv) has it.
+AP="$(command -v ansible-playbook)"; AP="$(readlink "$AP" || echo "$AP")"
+[[ -x "$(dirname "$AP")/python3" ]] && export PATH="$(dirname "$AP"):$PATH"
 cd "${HERE}/ansible"
 exec ansible-playbook "$@"
