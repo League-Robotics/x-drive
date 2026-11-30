@@ -1,0 +1,9 @@
+---
+# The X-drive's drive node (pis/ansible/roles/xdrive_base).
+#   ./pis/play.sh playbooks/xdrive_base.yml --limit thor
+- name: Install and run xdrive_base
+  hosts: ros_nodes
+  become: true
+  roles:
+    - role: xdrive_base
+      when: install_xdrive_base | default(false)

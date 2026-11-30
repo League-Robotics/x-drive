@@ -1,0 +1,8 @@
+---
+# slam_toolbox on the Pi that has the lidar: /scan + odom -> /map and the
+# map -> odom transform. Enable with `install_xdrive_slam: true` in host_vars.
+# The odometry (odom -> base_link) comes from xdrive_base on thor.
+xdrive_slam_dir: /opt/xdrive_slam
+xdrive_slam_state_dir: /var/lib/xdrive_slam     # saved maps, pose graphs, bags
+xdrive_slam_user: "{{ ansible_managed_user | default('ansible') }}"
+xdrive_slam_enabled: true                       # start at boot

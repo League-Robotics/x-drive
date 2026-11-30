@@ -34,17 +34,63 @@ encoders, I2C, digital, analog and servo devices are in
 for a port; the pin order there is from REV's Control Hub diagram and is not
 yet checked on this hub with a meter.
 
-## OTOS and rotating in place
+## Driving: xdrive_base (since 2026-11-30)
+
+thor runs `xdrive-base.service` in place of the fleet's `revhub.service`:
+OTOS and hub IMU odometry (`/odom`, TF `odom -> base_link`), body velocity
+from the gamepad, go-to-a-pose at a speed, hold when stopped, lidar guard.
+Everything about it, its calibration and what it achieves is in
+[xdrive_base/README.md](xdrive_base/README.md).
+
+```bash
+./pis/play.sh playbooks/xdrive_base.yml --limit thor     # install
+./pis/deploy_base.sh                                     # quick push of the Python files
+./pis/thor.sh '/opt/xdrive_base/xd status'               # any command on thor
+./pis/thor.sh '/opt/xdrive_base/xd goto 0.3 0 0 --base --v 0.1'
+```
+
+To go back to revhub.service: `install_xdrive_base: false` and
+`xdrive_run_revhub: true` in thor's host_vars, `sudo systemctl disable --now
+xdrive-base` on thor, then the garage play.
+
+## SLAM (since 2026-11-30)
+
+slam_toolbox on vidar (`xdrive-slam.service`, role
+`pis/ansible/roles/xdrive_slam`): `/scan` plus xdrive_base's odometry gives
+`/map` and `map -> odom`. First map, after four full turns at three spots a
+metre apart: [slam/maps/garage_20261130.png](slam/maps/garage_20261130.png)
+(6.4 x 5.5 m, 3 cm cells; `.pgm` and `.yaml` beside it load in nav2's map
+server). The robot came back to within 4 cm of its start in the map. On vidar,
+`/var/lib/xdrive_slam/` has the pose graph (`garage_20261130.posegraph`,
+`.data`) and a bag of `/scan`, `/odom`, `/tf` from that run (the bag was
+still recording when vidar lost power, so it may need `ros2 bag reindex`).
+
+```bash
+ssh vidar 'source /opt/ros/kilted/setup.bash; ROS_DOMAIN_ID=42 python3 -' < pis/tools/map_grab.py > map.json
+uv run --with numpy --with pillow pis/tools/map_save.py map.json pis/slam/maps/NAME
+```
+
+The role (`playbooks/xdrive_slam.yml`) was run on vidar 2026-11-30 after the
+power cycle: `xdrive-slam.service` starts at boot with an empty map (it does
+not load the saved pose graph). `ros2 topic list` on vidar often fails to
+show `/map`; `map_grab.py` gets it anyway. `nav2_map_server`'s `map_saver_cli` and
+slam_toolbox's `save_map` service both failed on vidar, which is why
+`map_grab.py` exists.
+
+## OTOS and rotating in place (2026-11-29, before xdrive_base)
 
 The SparkFun OTOS is on the hub's I2C port 0 (address 0x17), read through the
-hub by thor. No ROS node reads it yet: `revhub.service` owns the hub's serial
-line, so the tools below stop the drive services while they run.
+hub by thor. These tools talk to the hub themselves, so they stop the drive
+services while they run. `spin_test.sh` still stops `revhub.service`, not
+`xdrive-base.service`: stop that by hand first, or use `xd` instead.
 
 | Tool | What |
 |---|---|
 | `tools/otos_probe.py` | Is the OTOS there; versions, status, pose for a few seconds. Wheels do not run |
 | `spin_test.sh out.csv ...` | Runs `tools/spin_test.py` on thor: rotate and translate in steps, log OTOS, hub IMU and encoders, optionally hold the centre of rotation in place with the OTOS |
 | `tools/spin_fit.py out.csv` | From that log: where the OTOS is relative to the centre of rotation, and how far the centre wandered (`uv run --with numpy`) |
+| `tools/tag_record.py` | On buzzkill: AprilCam's fixes of one tag as CSV with timestamps |
+| `tools/otos_cam_fit.py spin.csv tag.csv` | OTOS scale and position relative to the tag, from a spin log and a tag log of the same run |
 
 Measured on the garage floor, 2026-11-29 (OTOS bolted down that day):
 
@@ -64,6 +110,12 @@ Measured on the garage floor, 2026-11-29 (OTOS bolted down that day):
   28 mm per turn in a steady direction that depends on the turn direction.
 - **With position hold** (the command below): centre within 2.5 mm rms, 6 mm
   at worst, under 3 mm net after 5 turns, as measured by the OTOS itself.
+  **That is not the truth**: the lidar scans before and after those 5-turn
+  runs put the robot 58 and 68 mm from where it started, and the overhead
+  camera sees the centre move about 25 mm (uncorrected for tag height) per
+  turn with hold on, opposite ways for the two turn directions. The OTOS
+  does not see part of its own motion while turning, so holding on it does
+  not hold the robot.
 - 8.2 encoder counts per degree of robot rotation; wheels track each other
   to 0.3 %.
 
@@ -74,6 +126,30 @@ uv run --with numpy pis/tools/spin_fit.py spin.csv
 ```
 
 `--seq=-400:38` turns the other way (counter-clockwise from above).
+
+### Against the overhead camera (AprilCam, buzzkill camera 7), 2026-11-29
+
+The robot carries AprilTag 36h11 number 62. `tools/tag_record.py` records
+AprilCam's fixes of it (about 1 a second at that camera's resolution, 0.2 mm
+noise standing still); `tools/otos_cam_fit.py` fits a moving run. The numbers
+here are from a stop-and-go run (ten 45 degree steps each way, four straight
+legs, 25 stationary points), which does not depend on timing.
+
+- **Angle**: camera yaw = 0.9998 x OTOS heading with angular scalar -7,
+  0.28 degrees scatter. The scalar is confirmed.
+- **Distance**: the camera sees 1.29 x the OTOS's distance before the tag's
+  height is allowed for. Tag 62 is registered in AprilCam at 43.7 cm and the
+  camera is 229.7 cm up, so the camera overstates by 1.235, and the OTOS
+  reads 4.3 % short: linear scalar +43 (`--otos-scalars=43,-7`). AprilCam's
+  own scale agreement for this camera is 1.019, so take this as good to
+  about 2 %.
+- **OTOS position in the tag's axes**: (-168, +140) mm, 219 mm from the tag
+  centre; the OTOS x axis points +134.5 degrees from the tag's x axis. Cross
+  check: the OTOS's own 206 mm from the centre of rotation x 1.043 = 215 mm,
+  and the tag is within about 1 cm of that centre.
+- **Fit quality**: 12 mm rms, 16 mm worst, against 0.2 mm camera noise. An
+  OTOS position error proportional to heading (about 3.4 mm per radian) takes
+  it to 7 mm; different x and y scales do not help. Not explained yet.
 
 ## Network
 
@@ -96,6 +172,11 @@ uv run --with numpy pis/tools/spin_fit.py spin.csv
 | `ansible/inventory/` | `hosts.ini`, `group_vars/all.yml`, `host_vars/<name>.yml`: what each Pi runs |
 | `ansible/playbooks/site.yml` | Wi-Fi, one reboot on a new card, wired network (`wired.yml`), the garage `site.yml`, then the robot-only roles |
 | `ansible/roles/rplidar/` | Robot-only role: RPLIDAR driver built from Slamtec's source, `/dev/rplidar`, service started on plug-in. Publishes `/scan` |
+| `ansible/roles/xdrive_base/` | Robot-only role: the drive node (`xdrive_base/`), `xdrive-base.service`; turns revhub.service off |
+| `ansible/roles/xdrive_slam/` | Robot-only role: slam_toolbox on the lidar's Pi, `xdrive-slam.service` |
+| `xdrive_base/` | The drive node's code, tests and README |
+| `slam/maps/` | Saved maps |
+| `thor.sh`, `deploy_base.sh` | Run a command on thor (or `-H` another Pi); push xdrive_base and restart |
 | `ansible/roles/orbbec/` | Robot-only role: Orbbec depth camera driver built from source, `orbbec-camera` service, mounting transform. Publishes `/camera/...` |
 
 ## Flash a card
@@ -124,7 +205,38 @@ cd pis/ansible && ansible heimdall -m ping                # ad-hoc
 `play.sh` is `ansible-playbook` with the two passwords read from the garage
 `.env` (which does not `source` cleanly, 2026-11-29).
 
-## Looking at it
+## Golem: the robot's name, address and web page (2026-11-30)
+
+The robot is **Golem**, 192.168.4.100. thor is the head: Golem's address is
+a second address on thor's Wi-Fi, and thor's nginx is the only thing a
+browser talks to. thor does little itself (motion control, the page, the
+proxies); vidar does SLAM and the 3D camera; heimdall has the small cameras.
+
+**http://192.168.4.100/** (or `http://golem.home/` once the name is in DNS):
+colour, depth, depth over colour, lidar on colour, the SLAM map with the live
+scan and the robot, a point cloud with the lidar ring, heimdall's camera, and
+the drive status. It reads ROS topics, so it runs next to SLAM and the drive
+node (the 3d-camera app cannot: it opens the devices itself).
+
+| Path on Golem | Served by |
+|---|---|
+| `/` | thor, nginx: `pis/golem_web/www/index.html` |
+| `/drive/status.json` | thor: the file `xdrive_base` writes twice a second (`--status-file`) |
+| `/api/...` | vidar, `golem-sensor-api.service` (`pis/golem_web/sensor_api.py`, port 8081), over the wired network |
+| `/video/...` | heimdall's web_video_server (port 8080), over the wired network: `/video/stream?topic=/any/image/topic` |
+
+Deploy: `./pis/play.sh playbooks/golem_web.yml` (role `golem_web`;
+`golem_web_front` and `golem_ip4` in thor's host_vars, `golem_web_api` in
+vidar's). The drive status goes through a file, not a ROS topic, because
+thor's `/xdrive/status` and `/odom` did not arrive in the sensor API's node
+on vidar while `ros2 topic echo` there received them (not explained).
+
+The 3D camera was moved on 2026-11-30: 101 mm above the floor (Eric), still
+upside down, looking up about 11 degrees (`orbbec_mount_pitch`, from fitting
+the floor in the depth data, not measured). Its distance ahead of the
+robot's centre has not been measured since the move (0.20 m assumed).
+
+## Looking at it, the older way
 
 heimdall's web_video_server shows any image topic on the ROS domain:
 
@@ -148,14 +260,32 @@ heimdall's web_video_server shows any image topic on the ROS domain:
 
 ## Not done yet
 
+- Going to a point in the MAP frame (xdrive_base takes odom-frame goals), path
+  planning (nav2), and reloading a saved map to localize in it.
+- Low obstacles: the lidar is 40 cm up. The depth camera (vidar) and
+  heimdall's forward camera are not used for avoidance yet.
+- OTOS distance scale varies by a few percent over this floor
+  (xdrive_base/README.md); a tape-measure run would fix its average.
+
 - Mounting positions (vidar host_vars) are part measured, part fitted:
   `base_link` is the robot's centre at floor level. Lidar: centre, zero angle
   to the rear (yaw 180; the fit said 176). Camera: 31 cm up, centred. Not
   measured: the lidar's height and the camera's distance ahead of centre
   (0.20 m, from matching depth data to the scan). The two sensors agree to a
   few cm with these, with a few degrees of rotation left over.
-- The 3d-camera project's web app (Fusion view) opens the lidar and the camera
-  itself, so it cannot run next to these ROS drivers on the same devices.
+- The 3d-camera project's web app (Fusion view, `http://192.168.4.144:8000/`)
+  opens the lidar and the camera itself, so it cannot run next to these ROS
+  drivers on the same devices. To switch to it on vidar (it needs the same
+  USB 2 allowances as the ROS driver, or depth never arrives):
+
+  ```bash
+  sudo systemctl stop xdrive-slam rplidar orbbec-camera
+  sudo systemd-run --unit=3d-camera-viewer --working-directory=/opt/3d-camera \
+    /opt/3d-camera/.venv/bin/3d-camera --host 0.0.0.0 --port 8000 \
+    --upside-down --no-ir --color 640x360@15 --depth 640x400@15
+  # and back:
+  sudo systemctl stop 3d-camera-viewer && sudo systemctl start orbbec-camera rplidar xdrive-slam
+  ```
 - heimdall's camera node stalled once while its services stayed "active"
   (2026-11-29); the garage watchdog did not restart it.
 - heimdall showed under-voltage twice on 2026-11-29 (none in the hour after
@@ -166,6 +296,14 @@ heimdall's web_video_server shows any image topic on the ROS domain:
 - Navigation (slam_toolbox, nav2) on thor.
 
 ## Change log
+
+- 2026-11-30 (overnight, Claude): xdrive_base written and deployed on thor
+  (replaces revhub.service there); slam_toolbox installed on vidar and a first
+  map made. **Brown-out at 06:50 UTC**: a wheel PID step test (all four wheels
+  0 to 300 counts/s at once, PID 80, 12, 0) pulled the supply down; thor's
+  kernel logged "Undervoltage detected", thor and heimdall rebooted and came
+  back by themselves, vidar did not come back. The hub kept running. Battery
+  read 11.6 V before and after.
 
 - 2026-11-29: vidar (garage Pi 5) added with the lidar and the 3D camera.
   Its `ansible` key was still the revoked one; rotated with the garage

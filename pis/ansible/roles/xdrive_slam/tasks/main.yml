@@ -1,0 +1,40 @@
+---
+- name: slam_toolbox and the map server
+  ansible.builtin.apt:
+    name:
+      - "ros-{{ ros_version }}-slam-toolbox"
+      - "ros-{{ ros_version }}-nav2-map-server"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: SLAM directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ xdrive_slam_user }}"
+    mode: "0755"
+  loop:
+    - "{{ xdrive_slam_dir }}"
+    - "{{ xdrive_slam_state_dir }}"
+
+- name: SLAM parameters
+  ansible.builtin.copy:
+    src: slam_params.yaml
+    dest: "{{ xdrive_slam_dir }}/slam_params.yaml"
+    mode: "0644"
+  register: xdrive_slam_params
+
+- name: xdrive-slam.service
+  ansible.builtin.template:
+    src: xdrive-slam.service.j2
+    dest: /etc/systemd/system/xdrive-slam.service
+    mode: "0644"
+  register: xdrive_slam_unit
+
+- name: xdrive-slam.service state
+  ansible.builtin.systemd:
+    name: xdrive-slam.service
+    state: "{{ 'restarted' if (xdrive_slam_params.changed or xdrive_slam_unit.changed) else 'started' }}"
+    enabled: "{{ xdrive_slam_enabled }}"
+    daemon_reload: true

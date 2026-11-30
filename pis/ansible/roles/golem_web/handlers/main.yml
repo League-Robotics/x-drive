@@ -1,0 +1,11 @@
+---
+- name: Reload nginx
+  ansible.builtin.systemd:
+    name: nginx.service
+    state: reloaded
+
+- name: Restart golem-sensor-api
+  ansible.builtin.systemd:
+    name: golem-sensor-api.service
+    state: restarted
+    daemon_reload: true

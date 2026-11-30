@@ -24,6 +24,7 @@ orbbec_launch_args:
 orbbec_upside_down: false
 orbbec_parent_frame: base_link
 orbbec_mount_xyz: [0.0, 0.0, 0.0]      # metres, not measured yet
+orbbec_mount_pitch: 0.0                # radians; positive looks down, negative up
 
 orbbec_service_name: orbbec-camera
 orbbec_user: "{{ ansible_managed_user | default('ansible') }}"

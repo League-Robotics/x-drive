@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs xd.py with the same ROS setup as xdrive-base.service, as the ros user.
+D="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# No ROS_STATIC_PEERS here: with them set (2026-11-30) this tool stopped finding xdrive_base on
+# the same Pi once that node was no longer the first ROS program started (motion_control was
+# found, xdrive_base was not); without them it finds it by multicast.
+exec sudo -u ros env ROS_DOMAIN_ID=42 ROS_LOCALHOST_ONLY=0 FASTDDS_BUILTIN_TRANSPORTS=UDPv4 \
+  bash -c 'source /opt/ros/kilted/setup.bash && exec python3 -u "$0" "$@"' "$D/xd.py" "$@"

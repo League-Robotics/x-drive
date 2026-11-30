@@ -1,0 +1,18 @@
+[Unit]
+# Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/golem_web).
+Description={{ robot_name | capitalize }} sensor API: camera frames, map, scan and points over HTTP for the web page
+After=network-online.target
+
+[Service]
+Type=simple
+User={{ golem_web_user }}
+Environment=ROS_DOMAIN_ID={{ ros_domain_id }}
+Environment=ROS_LOCALHOST_ONLY=0
+ExecStart=/bin/bash -c 'source /opt/ros/{{ ros_version }}/setup.bash && exec python3 -u {{ golem_web_dir }}/sensor_api.py --port {{ golem_web_api_port }} {{ golem_web_api_args }}'
+# rclpy stops spinning on SIGTERM while the HTTP threads live on: kill, don't wait.
+KillSignal=SIGKILL
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

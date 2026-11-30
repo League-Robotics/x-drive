@@ -1,0 +1,9 @@
+---
+# SLAM on the lidar's Pi (pis/ansible/roles/xdrive_slam).
+#   ./pis/play.sh playbooks/xdrive_slam.yml --limit vidar
+- name: Install and run slam_toolbox
+  hosts: ros_nodes
+  become: true
+  roles:
+    - role: xdrive_slam
+      when: install_xdrive_slam | default(false)

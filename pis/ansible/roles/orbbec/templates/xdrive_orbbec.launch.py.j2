@@ -29,7 +29,7 @@ def generate_launch_description():
         name="{{ orbbec_camera_name }}_mount",
         arguments=[
             "--x", "{{ orbbec_mount_xyz[0] }}", "--y", "{{ orbbec_mount_xyz[1] }}", "--z", "{{ orbbec_mount_xyz[2] }}",
-            "--roll", "{{ '3.14159265' if orbbec_upside_down else '0' }}", "--pitch", "0", "--yaw", "0",
+            "--roll", "{{ '3.14159265' if orbbec_upside_down else '0' }}", "--pitch", "{{ orbbec_mount_pitch }}", "--yaw", "0",
             "--frame-id", "{{ orbbec_parent_frame }}",
             "--child-frame-id", "{{ orbbec_camera_name }}_link",
         ],

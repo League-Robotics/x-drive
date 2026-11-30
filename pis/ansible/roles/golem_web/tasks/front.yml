@@ -1,0 +1,71 @@
+---
+- name: nginx
+  ansible.builtin.apt:
+    name: nginx-light
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Page directory
+  ansible.builtin.file:
+    path: "{{ golem_web_dir }}/www"
+    state: directory
+    mode: "0755"
+
+- name: The page
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../golem_web/www/"
+    dest: "{{ golem_web_dir }}/www/"
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: nginx site
+  ansible.builtin.template:
+    src: nginx-golem.conf.j2
+    dest: /etc/nginx/sites-available/golem
+    mode: "0644"
+  notify: Reload nginx
+
+- name: nginx site enabled
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/golem
+    dest: /etc/nginx/sites-enabled/golem
+    state: link
+  notify: Reload nginx
+
+- name: nginx default site off
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx
+
+- name: nginx on
+  ansible.builtin.systemd:
+    name: nginx.service
+    state: started
+    enabled: true
+
+# The robot's own address, next to this Pi's, on the Wi-Fi's NetworkManager
+# profile (the garage wifi role made it; the address there stays first).
+- name: Wi-Fi profile name
+  ansible.builtin.command:
+    cmd: nmcli -g GENERAL.CONNECTION device show {{ golem_wifi_device }}
+  register: _golem_conn
+  changed_when: false
+  when: golem_ip4 | length > 0
+
+- name: Addresses on the Wi-Fi profile
+  ansible.builtin.command:
+    cmd: nmcli -g ipv4.addresses connection show {{ _golem_conn.stdout | quote }}
+  register: _golem_addrs
+  changed_when: false
+  when: golem_ip4 | length > 0
+
+- name: Add the robot's address ({{ golem_ip4 }})
+  ansible.builtin.shell:
+    cmd: >
+      nmcli connection modify {{ _golem_conn.stdout | quote }} +ipv4.addresses {{ golem_ip4 }}/{{ golem_ip4_prefix }}
+      && ip address add {{ golem_ip4 }}/{{ golem_ip4_prefix }} dev {{ golem_wifi_device }}
+  when:
+    - golem_ip4 | length > 0
+    - (golem_ip4 ~ '/') not in _golem_addrs.stdout

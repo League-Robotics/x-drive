@@ -1,0 +1,9 @@
+---
+# The robot's web page (pis/ansible/roles/golem_web, source in pis/golem_web).
+#   ./pis/play.sh playbooks/golem_web.yml              # sensor API on vidar, front on thor
+- name: Robot web page
+  hosts: ros_nodes
+  become: true
+  roles:
+    - role: golem_web
+      when: (golem_web_front | default(false)) or (golem_web_api | default(false))

@@ -15,7 +15,10 @@ install_joy: true
 # ASSUMED; check on blocks before driving on the ground.
 # Do not run baldur and thor together: both own the bare /cmd_vel.
 install_revhub: true
-xdrive_run_revhub: true
+# 2026-11-30: xdrive-base.service (below) owns the hub now; revhub.service is
+# installed but off. Set this back to true (and install_xdrive_base false) to
+# go back to it.
+xdrive_run_revhub: false
 xdrive_run_motion_control: true
 xdrive_run_driver: false
 xdrive_run_joy_to_twist: false
@@ -45,8 +48,24 @@ xdrive_feedback_rate_hz: 20        # /wheel_states and /imu
 # --hold-pos-kp; --imu-yaw-sign). Gains at 0 = IMU published, nothing held.
 xdrive_revhub_extra_args: "--hold-yaw-kp 0 --hold-yaw-kd 0 --hold-pos-kp 0"
 
-# DDS peers for the drive services: this Pi, and heimdall over the robot's
-# wired network (so the sensor data does not depend on Wi-Fi).
+# ── xdrive_base: OTOS + hub IMU odometry, body velocity and goal control ──
+# pis/xdrive_base, role pis/ansible/roles/xdrive_base. Calibration numbers
+# (OTOS scalars, mount, wheel gains) are the node's defaults; see pis/README.md.
+install_xdrive_base: true
+
+# DDS peers for the drive services: this Pi, and heimdall and vidar over the
+# robot's wired network (so the sensor data does not depend on Wi-Fi).
 ros_static_peers:
   - 127.0.0.1
   - 10.77.0.155   # heimdall, wired
+  - 10.77.0.144   # vidar, wired (lidar /scan for the obstacle guard)
+
+# ── The robot's front door ────────────────────────────────
+# thor is the head: the web page and the proxies to the other Pis run here
+# (pis/ansible/roles/golem_web), and the robot's own name and address,
+# golem = 192.168.4.100 (Eric, 2026-11-30), is a second address on thor's Wi-Fi.
+golem_web_front: true
+golem_ip4: 192.168.4.100
+
+# Lifted on or off the bench: vidar clears the SLAM map (golem sensor API).
+xdrive_base_lift_hook: "http://10.77.0.144:8081/api/map/reset"

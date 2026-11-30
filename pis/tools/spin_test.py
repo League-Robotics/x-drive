@@ -11,7 +11,8 @@ stopped; CSV on stdout, notes on stderr:
 --ramp counts/s^2. rot goes to every wheel alike (positive = clockwise from
 above); fwd and strafe are the X-drive mix.
 
---hold KP keeps the centre of rotation where it started, using the OTOS: the
+--hold KP keeps the centre of rotation where it was at the start of each
+rotation-only step (steps with fwd or strafe are not held), using the OTOS: the
 centre is p - R(h) r, with r (--r, metres, sensor axes) from spin_fit.py and
 --minv the 2x2 matrix (4 numbers, row order) that turns a wanted velocity in
 sensor axes (m/s) into fwd, strafe counts/s (from pis/tools/trans_fit.py).
@@ -152,7 +153,7 @@ try:
         c.attach()
 
     import math
-    print('t,cmd,fwd,strafe,e0,e1,e2,e3,v0,v1,v2,v3,ox,oy,oh,ovx,ovy,ovh,bno,status')
+    print('wall,t,cmd,fwd,strafe,e0,e1,e2,e3,v0,v1,v2,v3,ox,oy,oh,ovx,ovy,ovh,bno,status')
     steps = [((0.0, 0.0, 0.0), a.settle)] + seq + [((0.0, 0.0, 0.0), a.settle)]
     cur = [0.0, 0.0, 0.0]
     c0 = None
@@ -165,6 +166,8 @@ try:
     for i, (target, secs) in enumerate(steps):
         last_step = i == len(steps) - 1
         t_step = time.perf_counter()
+        c0 = None; integ = [0.0, 0.0]
+        hold_step = a.hold > 0 and target[0] != 0 and target[1] == 0 and target[2] == 0
         while True:
             t0 = time.perf_counter()
             still = max(abs(c) for c in cur) < 1
@@ -173,7 +176,7 @@ try:
             want = (0.0, 0.0, 0.0) if why else target
             d = a.ramp * period
             cur = [c + max(-d, min(d, w - c)) for c, w in zip(cur, want)]
-            holding = a.hold > 0 and not why and not (last_step and t0 - t_step >= secs)
+            holding = hold_step and not why
             if not holding:
                 hold_f = hold_s = 0.0
             outs = mix(cur[0], cur[1] + hold_f, cur[2] + hold_s)
@@ -186,7 +189,7 @@ try:
             st = rd(OTOS, 0x1F, 2)[0]
             bh = struct.unpack('<h', rd(BNO, 0x1A, 2))[0] / 16 if bno else 0.0
             x, y = x * 10 / 32768, y * 10 / 32768
-            if a.hold > 0:
+            if hold_step:
                 hr = h * math.pi / 32768
                 ch_, sh_ = math.cos(hr), math.sin(hr)
                 cx, cy = x - (ch_ * rx - sh_ * ry), y - (sh_ * rx + ch_ * ry)
@@ -199,7 +202,7 @@ try:
                 ux, uy = a.hold * bx + a.hold_ki * ix, a.hold * by + a.hold_ki * iy
                 lim = lambda v: max(-a.hold_max, min(a.hold_max, v))
                 hold_f, hold_s = lim(m00 * ux + m01 * uy), lim(m10 * ux + m11 * uy)
-            print(f'{t0 - start:.3f},{cur[0]:.0f},{cur[1] + hold_f:.0f},{cur[2] + hold_s:.0f},'
+            print(f'{time.time():.4f},{t0 - start:.3f},{cur[0]:.0f},{cur[1] + hold_f:.0f},{cur[2] + hold_s:.0f},'
                   + ','.join(str(int(getattr(b, f"motor{c}_encoder"))) for c in range(4)) + ','
                   + ','.join(str(int(getattr(b, f"motor{c}_velocity"))) for c in range(4))
                   + f',{x:.5f},{y:.5f},{h * 180 / 32768:.3f},{vx * 5 / 32768:.4f},{vy * 5 / 32768:.4f},'

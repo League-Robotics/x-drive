@@ -1,0 +1,8 @@
+---
+- name: Sensor API (the Pi with the lidar and the 3D camera)
+  ansible.builtin.include_tasks: api.yml
+  when: golem_web_api | bool
+
+- name: Front page and proxies
+  ansible.builtin.include_tasks: front.yml
+  when: golem_web_front | bool

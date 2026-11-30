@@ -1,0 +1,27 @@
+[Unit]
+# Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/xdrive_base).
+Description=X-drive base: REV hub, OTOS and hub IMU -> odometry, body velocity and goal control
+After=network-online.target
+Conflicts=revhub.service
+
+[Service]
+Type=simple
+# /run/xdrive_base: the status file the web page reads.
+RuntimeDirectory=xdrive_base
+RuntimeDirectoryMode=0755
+User={{ xdrive_base_user }}
+Environment=ROS_DOMAIN_ID={{ ros_domain_id }}
+Environment=ROS_LOCALHOST_ONLY=0
+Environment=FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+# Tuning hook: XDRIVE_BASE_ARGS="--guard off ..." in this file adds arguments without a redeploy.
+EnvironmentFile=-/etc/default/xdrive-base
+{% if ros_static_peers | default([]) %}
+Environment=ROS_STATIC_PEERS={{ ros_static_peers | join(';') }}
+{% endif %}
+ExecStart=/bin/bash -c 'source /opt/ros/{{ ros_version }}/setup.bash && source /opt/ros_ws/install/setup.bash && exec python3 -u {{ xdrive_base_dir }}/base_node.py --cmd-linear {{ xdrive_base_cmd_linear }} --cmd-angular {{ xdrive_base_cmd_angular }}{{ ' --cmd-flip-y' if xdrive_base_cmd_flip_y else '' }}{{ ' --cmd-flip-yaw' if xdrive_base_cmd_flip_yaw else '' }}{{ (' --log ' ~ xdrive_base_log) if xdrive_base_log else '' }}{{ (' --status-file ' ~ xdrive_base_status_file) if xdrive_base_status_file else '' }}{{ (' --lift-hook ' ~ xdrive_base_lift_hook) if xdrive_base_lift_hook else '' }}{{ (' --wheel-pidf ' ~ xdrive_base_wheel_pidf) if xdrive_base_wheel_pidf else '' }} {{ xdrive_base_extra_args }} $XDRIVE_BASE_ARGS'
+# Exit(1) when the hub or the OTOS stops answering: restarting is the recovery.
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

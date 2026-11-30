@@ -1,0 +1,16 @@
+[Unit]
+# Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/xdrive_slam).
+Description=X-drive SLAM (slam_toolbox, online async): /scan + odom -> map
+After=network-online.target rplidar.service
+
+[Service]
+Type=simple
+User={{ xdrive_slam_user }}
+Environment=ROS_DOMAIN_ID={{ ros_domain_id }}
+Environment=ROS_LOCALHOST_ONLY=0
+ExecStart=/bin/bash -c 'source /opt/ros/{{ ros_version }}/setup.bash && exec ros2 launch slam_toolbox online_async_launch.py slam_params_file:={{ xdrive_slam_dir }}/slam_params.yaml use_sim_time:=false'
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

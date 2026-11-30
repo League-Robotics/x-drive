@@ -32,10 +32,15 @@ rplidar_mount_yaw: 3.14159265
 # the right way up.
 install_orbbec: true
 orbbec_upside_down: true
-# Centred left to right, pointing straight ahead, 31 cm above the floor (Eric,
-# 2026-11-29). Forward offset from the robot's centre not measured: 0.20 m is
-# from matching the depth data against the lidar scan.
-orbbec_mount_xyz: [0.20, 0.0, 0.31]
+# Moved down 2026-11-30: 101 mm above the floor (Eric). Still upside down,
+# centred and pointing straight ahead as far as the image shows. Forward
+# offset from the robot's centre NOT measured since the move: 0.20 m is the
+# old mount's value (from matching depth data against the lidar scan).
+orbbec_mount_xyz: [0.20, 0.0, 0.101]
+# Looking UP about 11 degrees: from fitting the floor in the depth data and
+# from where the floor's horizon sits in the image (2026-11-30), not measured
+# on the robot. Negative pitch = nose up.
+orbbec_mount_pitch: -0.194
 # The camera is on a USB 2 link (480 Mb/s, driver log "usb connect type:
 # USB2.0", 2026-11-29). With the driver's defaults (colour 1280x720, infrared
 # on) depth never starts on that link. These do: infrared off, small profiles.
@@ -49,6 +54,16 @@ orbbec_launch_args:
   - color_width:=640
   - color_height:=360
   - color_fps:=15
+  # Uncompressed colour: on this USB 2 link the default MJPG frames arrived corrupt (brightness
+  # and tint changing frame to frame, 4 frames/s of 15) after the camera was moved, 2026-11-30.
+  - color_format:=YUYV
   - depth_width:=640
   - depth_height:=400
   - depth_fps:=15
+
+# ── SLAM (slam_toolbox) ───────────────────────────────────
+# pis/ansible/roles/xdrive_slam, run 2026-11-30. First map: pis/slam/maps.
+install_xdrive_slam: true
+
+# ── Sensor API for the robot's web page (roles/golem_web) ─
+golem_web_api: true

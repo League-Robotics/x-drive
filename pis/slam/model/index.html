@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Shop model</title>
+<style>
+  html, body { margin:0; height:100%; background:#0b0d12; color:#dfe4ee; font:13px system-ui, sans-serif; overflow:hidden; }
+  canvas { width:100%; height:100%; display:block; cursor:grab; }
+  #info { position:fixed; left:12px; top:10px; background:rgba(15,18,24,.8); padding:8px 10px; border-radius:6px; line-height:1.5; }
+  #info b { font-weight:600; } label { margin-right:10px; }
+</style></head>
+<body><canvas id="c"></canvas>
+<div id="info"><b>Shop model</b> <span id="n">loading…</span><br>
+drag: turn · shift-drag or right-drag: move · wheel: zoom<br>
+<label><input type="checkbox" id="byz"> colour by height</label>
+<label>point size <input type="range" id="size" min="1" max="8" value="3" style="vertical-align:middle;width:90px"></label></div>
+<script>
+const c = document.getElementById('c'), gl = c.getContext('webgl', {antialias: true});
+const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, `
+  attribute vec3 p; attribute vec3 col; uniform mat4 m; uniform float size, byz; varying vec3 v;
+  vec3 ramp(float t) { return clamp(vec3(1.5 - abs(4.0*t - 3.0), 1.5 - abs(4.0*t - 2.0), 1.5 - abs(4.0*t - 1.0)), 0.0, 1.0); }
+  void main() { gl_Position = m * vec4(p, 1.0); gl_PointSize = max(1.0, size * 2.2 / gl_Position.w);
+                v = mix(col, ramp(clamp(p.z / 2.0, 0.0, 1.0)), byz); }`));
+gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 v; void main() { gl_FragColor = vec4(v, 1.0); }`));
+gl.linkProgram(prog); gl.useProgram(prog);
+const buf = gl.createBuffer(); let count = 0;
+const cam = {yaw: 0.6, pitch: 0.7, dist: 7, target: [0, 0, 0.5]};
+
+function mat() {       // world (z up) -> clip; camera orbits the target
+  const w = c.width, h = c.height, f = 1 / Math.tan(0.4), n = 0.05, far = 200;
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  // camera axes in world: right r, up u, back b (camera looks along -b)
+  const b = [cp * cy, cp * sy, sp], r = [-sy, cy, 0], u = [-sp * cy, -sp * sy, cp];
+  const e = [cam.target[0] + b[0] * cam.dist, cam.target[1] + b[1] * cam.dist, cam.target[2] + b[2] * cam.dist];
+  const d = v => -(v[0] * e[0] + v[1] * e[1] + v[2] * e[2]);
+  const V = [r[0], r[1], r[2], d(r), u[0], u[1], u[2], d(u), b[0], b[1], b[2], d(b), 0, 0, 0, 1];   // rows
+  const P = [f * h / w, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + n) / (n - far), 2 * far * n / (n - far), 0, 0, -1, 0];
+  const M = new Float32Array(16);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += P[i * 4 + k] * V[k * 4 + j]; M[j * 4 + i] = s; }
+  return {M, r, u};
+}
+function draw() {
+  const k = devicePixelRatio || 1;
+  if (c.width !== c.clientWidth * k) { c.width = c.clientWidth * k; c.height = c.clientHeight * k; }
+  gl.viewport(0, 0, c.width, c.height); gl.clearColor(0.043, 0.051, 0.07, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  if (!count) return;
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'm'), false, mat().M);
+  gl.uniform1f(gl.getUniformLocation(prog, 'size'), +document.getElementById('size').value * k * 2);
+  gl.uniform1f(gl.getUniformLocation(prog, 'byz'), document.getElementById('byz').checked ? 1 : 0);
+  gl.drawArrays(gl.POINTS, 0, count);
+}
+let first = true, lastT = 0;
+async function load() {
+  try {
+    const meta = await (await fetch('data/shop.json', {cache: 'no-store'})).json();
+    if (meta.t !== lastT) {
+      const a = new Float32Array(await (await fetch('data/shop.bin', {cache: 'no-store'})).arrayBuffer());
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, a, gl.DYNAMIC_DRAW);
+      const lp = gl.getAttribLocation(prog, 'p'), lc = gl.getAttribLocation(prog, 'col');
+      gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(lc); gl.vertexAttribPointer(lc, 3, gl.FLOAT, false, 24, 12);
+      count = a.length / 6; lastT = meta.t;
+      if (first && count) {                    // look at the middle of what there is
+        let sx = 0, sy = 0; for (let i = 0; i < a.length; i += 6) { sx += a[i]; sy += a[i + 1]; }
+        cam.target = [sx / count, sy / count, 0.5]; first = false;
+      }
+      document.getElementById('n').textContent = `${count.toLocaleString()} points, ${meta.frames} frames this run, ${(meta.voxel * 100).toFixed(1)} cm grid`;
+      draw();
+    }
+  } catch (e) { document.getElementById('n').textContent = 'no model yet'; }
+  setTimeout(load, 4000);
+}
+let drag = null;
+c.addEventListener('contextmenu', e => e.preventDefault());
+c.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, e.shiftKey || e.button === 2]; c.setPointerCapture(e.pointerId); });
+c.addEventListener('pointerup', () => { drag = null; });
+c.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag[0], dy = e.clientY - drag[1];
+  if (drag[2]) { const {r, u} = mat(), s = cam.dist * 0.0015; for (let i = 0; i < 3; i++) cam.target[i] += (-dx * r[i] + dy * u[i]) * s; }
+  else { cam.yaw -= dx * 0.006; cam.pitch = Math.max(-1.5, Math.min(1.55, cam.pitch + dy * 0.006)); }
+  drag[0] = e.clientX; drag[1] = e.clientY; draw();
+});
+c.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(0.3, Math.min(60, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))); draw(); }, {passive: false});
+document.getElementById('size').oninput = draw; document.getElementById('byz').onchange = draw; addEventListener('resize', draw);
+load();
+</script></body></html>

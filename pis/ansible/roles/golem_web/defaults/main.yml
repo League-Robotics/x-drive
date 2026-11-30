@@ -1,0 +1,31 @@
+---
+# golem_web: the robot's web page. Two halves, each switched on in host_vars:
+#
+#   golem_web_front: true   (thor)   nginx on port 80: the page, the drive
+#                                     status file, and proxies to the other
+#                                     Pis over the robot's wired network, so a
+#                                     browser only ever talks to the robot's
+#                                     own name and address.
+#   golem_web_api: true     (vidar)  sensor_api.py next to the lidar and the
+#                                     3D camera: frames, map, scan, points.
+#
+# Source: pis/golem_web.
+golem_web_front: false
+golem_web_api: false
+
+robot_name: golem
+# The robot's own address: a second address on the front Pi's Wi-Fi, so the
+# robot keeps its name and address if another Pi becomes the front.
+# "" = do not add one.
+golem_ip4: ""
+golem_ip4_prefix: 23            # Robot_Garage is 192.168.4.0/23
+golem_wifi_device: wlan0
+
+golem_web_dir: /opt/golem_web
+golem_web_user: "{{ ansible_managed_user | default('ansible') }}"
+golem_web_api_port: 8081
+# Where the front finds the others (wired addresses).
+golem_web_api_upstream: "10.77.0.144:{{ golem_web_api_port }}"     # vidar
+golem_web_video_upstream: "10.77.0.155:8080"                        # heimdall's web_video_server
+golem_web_status_dir: /run/xdrive_base                              # xdrive_base writes status.json here
+golem_web_api_args: ""          # anything from `sensor_api.py --help`

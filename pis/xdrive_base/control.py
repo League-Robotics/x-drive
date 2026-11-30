@@ -1,0 +1,459 @@
+"""Pose estimate and motion control for the X-drive. Pure logic: no ROS, no
+hub, so it runs in tests on any machine.
+
+Frames (REP-103): base_link is the robot's centre of rotation, x forward,
+y left, yaw counter-clockwise. odom is where base_link was when tracking was
+last reset. Units: metres, radians, seconds; wheels in encoder counts/s.
+
+How motion is controlled: every command becomes a REFERENCE pose that moves
+(at the commanded body velocity, or along a speed-limited path to a goal).
+The wheels get the reference's velocity as feed-forward plus a proportional
+pull of the measured pose (OTOS) toward the reference. So a velocity command
+is tracked exactly on average, a stopped robot holds its place and heading,
+and a goal is reached at the speed asked for.
+"""
+import math
+from dataclasses import dataclass, field
+
+
+def wrap(a):
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+def rot(x, y, a):
+    c, s = math.cos(a), math.sin(a)
+    return c * x - s * y, s * x + c * y
+
+
+@dataclass
+class Config:
+    # OTOS in base_link: position (m) and the direction of its x axis (rad).
+    mount_x: float = 0.1369
+    mount_y: float = 0.1624
+    mount_yaw: float = math.radians(44.0)
+    # Wheel speed (counts/s) per unit body velocity, measured 2026-11-29.
+    k_fwd: float = 1315.0          # per m/s forward
+    k_strafe: float = 1385.0       # per m/s sideways
+    k_rot: float = 473.0           # per rad/s
+    signs: tuple = (1, -1, 1, -1)  # hub ports 0..3 = fl, fr, rl, rr
+    max_wheel: float = 1500.0
+    # Limits.
+    v_max: float = 0.40
+    w_max: float = 1.5
+    a_lin: float = 0.5
+    a_ang: float = 2.5
+    # Pull toward the reference.
+    kp_pos: float = 2.0            # (m/s) per m
+    kp_yaw: float = 3.0            # (rad/s) per rad
+    lead_pos: float = 0.10         # the reference never gets further ahead than this
+    lead_yaw: float = 0.30
+    dead_pos: float = 0.003        # no correction inside these, robot at rest
+    dead_yaw: float = math.radians(0.3)
+    goal_tol_pos: float = 0.01
+    goal_tol_yaw: float = math.radians(1.0)
+    hold: bool = True              # hold position and heading when not commanded
+    ki_pos: float = 2.0            # 1/s^2; integral pull, only while the reference is at rest:
+    ki_yaw: float = 3.0            # the wheels do not start on a small command (stiction)
+    i_max_pos: float = 0.08        # m/s the integral may add
+    i_max_yaw: float = 0.4         # rad/s
+    ref_delay: float = 0.16        # s the wheels lag a command; the robot is compared with the
+                                   # reference this long ago, so that lag is not chased as error
+
+
+class Estimator:
+    """base_link pose and body velocity from OTOS samples."""
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self._h_last = None
+        self.th = 0.0
+        self.th_dropped = 0.0          # OTOS heading creep ignored while still
+        self.x = self.y = 0.0
+        self.vx = self.vy = self.wz = 0.0
+
+    def update(self, sample, still=False):
+        """still: the wheels are stopped and the hub's gyro says the robot is
+        not turning. The OTOS gyro creeps a little at rest (0.2 degrees in
+        10 minutes, 2026-11-30) and the hub IMU does not, so heading changes
+        the OTOS reports while still are dropped."""
+        c = self.cfg
+        xs, ys, h, vxs, vys, wz = sample
+        if self._h_last is None:
+            self._h_last = h
+        if still:
+            self.th_dropped += wrap(h - self._h_last)
+            wz = 0.0
+        else:
+            self.th += wrap(h - self._h_last)
+        self._h_last = h
+        px, py = rot(xs, ys, c.mount_yaw)                 # sensor, in odom, less its start
+        mx, my = rot(c.mount_x, c.mount_y, self.th)
+        self.x, self.y = c.mount_x + px - mx, c.mount_y + py - my
+        vx, vy = rot(vxs, vys, c.mount_yaw)               # sensor velocity in odom
+        vx, vy = vx + wz * my, vy - wz * mx               # less the swing about the centre
+        self.vx, self.vy = rot(vx, vy, -self.th)          # body frame
+        self.wz = wz
+        return self.x, self.y, self.th
+
+
+@dataclass
+class Goal:
+    x: float
+    y: float
+    yaw: float
+    v: float
+    w: float
+    speed: float = 0.0             # along the path, now
+    spin: float = 0.0
+
+
+@dataclass
+class Controller:
+    cfg: Config
+    ref: list = field(default_factory=lambda: [0.0, 0.0, 0.0])
+    sp: list = field(default_factory=lambda: [0.0, 0.0, 0.0])     # body velocity of the reference
+    goal: Goal = None
+    state: str = 'idle'            # idle, velocity, goal, reached
+    err: tuple = (0.0, 0.0, 0.0)
+    past: list = field(default_factory=list)                     # recent references, oldest first
+    integ: list = field(default_factory=lambda: [0.0, 0.0, 0.0])  # odom x, y and yaw
+
+    def reset(self, pose):
+        self.ref = list(pose)
+        self.past = []
+        self.integ = [0.0, 0.0, 0.0]
+        self.sp = [0.0, 0.0, 0.0]
+        self.goal = None
+        self.state = 'idle'
+
+    def set_goal(self, x, y, yaw, v=None, w=None):
+        c = self.cfg
+        self.goal = Goal(x, y, yaw, min(v or c.v_max, c.v_max), min(w or c.w_max, c.w_max),
+                         speed=math.hypot(self.sp[0], self.sp[1]), spin=abs(self.sp[2]))
+        self.state = 'goal'
+
+    def step(self, dt, pose, twist=None, scale=1.0):
+        """One tick. twist: commanded body velocity or None. scale: 0..1 from
+        the obstacle guard, limits translation of the reference. Returns body
+        velocity (vx, vy, wz) to send to the wheels."""
+        c = self.cfg
+        x, y, th = pose
+        if twist is not None and any(abs(v) > 1e-4 for v in twist):
+            self.goal = None
+            self.state = 'velocity'
+        if self.goal is not None:
+            self._advance_goal(dt, scale)
+        else:
+            tw = twist or (0.0, 0.0, 0.0)
+            want = (max(-c.v_max, min(c.v_max, tw[0])) * scale,
+                    max(-c.v_max, min(c.v_max, tw[1])) * scale,
+                    max(-c.w_max, min(c.w_max, tw[2])))
+            lim = (c.a_lin * dt, c.a_lin * dt, c.a_ang * dt)
+            self.sp = [s + max(-l, min(l, w - s)) for s, w, l in zip(self.sp, want, lim)]
+            dx, dy = rot(self.sp[0], self.sp[1], self.ref[2])
+            self.ref[0] += dx * dt
+            self.ref[1] += dy * dt
+            self.ref[2] += self.sp[2] * dt
+            if self.state == 'velocity' and not any(abs(s) > 1e-4 for s in self.sp):
+                self.state = 'idle'
+        # Keep the reference within reach of the robot.
+        ex, ey = self.ref[0] - x, self.ref[1] - y
+        d = math.hypot(ex, ey)
+        if d > c.lead_pos:
+            sx, sy = x + ex * c.lead_pos / d - self.ref[0], y + ey * c.lead_pos / d - self.ref[1]
+            self.ref[0] += sx
+            self.ref[1] += sy
+            self.past = [[p[0] + sx, p[1] + sy, p[2]] for p in self.past]
+        eth = self.ref[2] - th
+        if abs(eth) > c.lead_yaw:
+            st = th + math.copysign(c.lead_yaw, eth) - self.ref[2]
+            self.ref[2] += st
+            self.past = [[p[0], p[1], p[2] + st] for p in self.past]
+        # The robot is compared with where the reference was ref_delay ago.
+        self.past.append(list(self.ref))
+        keep = int(round(c.ref_delay / dt)) + 1
+        del self.past[:-keep]
+        was = self.past[0]
+        ex, ey, eth = was[0] - x, was[1] - y, was[2] - th
+        self.err = (ex, ey, eth)
+        moving = any(abs(s) > 1e-4 for s in self.sp)
+        if moving:
+            self.integ = [0.0, 0.0, 0.0]
+        else:
+            if not c.hold:
+                self.ref = [x, y, th]
+                return 0.0, 0.0, 0.0
+            if math.hypot(ex, ey) < c.dead_pos and abs(eth) < c.dead_yaw:
+                self.integ = [0.0, 0.0, 0.0]
+                return 0.0, 0.0, 0.0
+            lp, ly = c.i_max_pos / c.ki_pos, c.i_max_yaw / c.ki_yaw
+            self.integ = [max(-lp, min(lp, self.integ[0] + ex * dt)),
+                          max(-lp, min(lp, self.integ[1] + ey * dt)),
+                          max(-ly, min(ly, self.integ[2] + eth * dt))]
+        ix, iy = rot(self.integ[0], self.integ[1], -th)
+        bx, by = rot(ex, ey, -th)                           # error in the body frame
+        fx, fy = rot(self.sp[0], self.sp[1], self.ref[2] - th)
+        return (fx + c.kp_pos * bx + c.ki_pos * ix, fy + c.kp_pos * by + c.ki_pos * iy,
+                self.sp[2] + c.kp_yaw * eth + c.ki_yaw * self.integ[2])
+
+    def _advance_goal(self, dt, scale):
+        c, g = self.cfg, self.goal
+        dx, dy = g.x - self.ref[0], g.y - self.ref[1]
+        dist = math.hypot(dx, dy)
+        want = min(g.v * scale, math.sqrt(2 * c.a_lin * dist))
+        g.speed += max(-c.a_lin * dt, min(c.a_lin * dt, want - g.speed))
+        step = min(g.speed * dt, dist)
+        vx = vy = 0.0
+        if dist > 1e-6:
+            self.ref[0] += dx / dist * step
+            self.ref[1] += dy / dist * step
+            vx, vy = dx / dist * step / dt, dy / dist * step / dt
+        dyaw = g.yaw - self.ref[2]            # not wrapped: a goal may be several turns away
+        want = min(g.w, math.sqrt(2 * c.a_ang * abs(dyaw)))
+        g.spin += max(-c.a_ang * dt, min(c.a_ang * dt, want - g.spin))
+        turn = math.copysign(min(g.spin * dt, abs(dyaw)), dyaw)
+        self.ref[2] += turn
+        bx, by = rot(vx, vy, -self.ref[2])
+        self.sp = [bx, by, turn / dt]
+        if dist - step < 1e-4 and abs(dyaw - turn) < 1e-4:
+            self.sp = [0.0, 0.0, 0.0]
+
+    def goal_reached(self, pose):
+        c, g = self.cfg, self.goal
+        if g is None:
+            return False
+        ok = (math.hypot(g.x - pose[0], g.y - pose[1]) < c.goal_tol_pos
+              and abs(g.yaw - pose[2]) < c.goal_tol_yaw
+              and not any(abs(s) > 1e-4 for s in self.sp))
+        if ok:
+            self.ref = [g.x, g.y, g.yaw]
+            self.goal = None
+            self.state = 'reached'
+        return ok
+
+
+def wheels(cfg, vx, vy, wz):
+    """Hub port velocities (counts/s) for a body velocity. Scaled down
+    together if any wheel would pass max_wheel."""
+    f = cfg.k_fwd * vx
+    s = -cfg.k_strafe * vy                    # the mix's strafe is to the right
+    r = -cfg.k_rot * wz                       # all ports positive turns clockwise
+    t = [f + s, f - s, f - s, f + s]
+    out = [r + cfg.signs[i] * t[i] for i in range(4)]
+    peak = max(abs(o) for o in out)
+    if peak > cfg.max_wheel:
+        out = [o * cfg.max_wheel / peak for o in out]
+    return out
+
+
+class ImuCheck:
+    """Compares the OTOS heading with the hub IMU's. Both are gyros that
+    start from zero, so only how their difference CHANGES means anything."""
+
+    def __init__(self, bno_scale=1.0 / 0.992, window=20.0):
+        self.bno_scale = bno_scale
+        self.window = window
+        self._bno_last = None
+        self.bno = 0.0                 # unwrapped, scale-corrected
+        self.hist = []                 # (t, otos - bno)
+        self.diff = 0.0
+        self.rate = 0.0                # rad/s the two are drifting apart
+        self._base = None
+
+    def update(self, t, th_otos, bno_yaw):
+        if self._bno_last is None:
+            self._bno_last = bno_yaw
+        self.bno += wrap(bno_yaw - self._bno_last) * self.bno_scale
+        self._bno_last = bno_yaw
+        d = th_otos - self.bno
+        if self._base is None:
+            self._base = d
+        self.diff = d - self._base
+        self.hist.append((t, self.diff))
+        while self.hist and t - self.hist[0][0] > self.window:
+            self.hist.pop(0)
+        if len(self.hist) > 10 and t - self.hist[0][0] > 2.0:
+            self.rate = (self.hist[-1][1] - self.hist[0][1]) / (t - self.hist[0][0])
+        return self.diff, self.rate
+
+
+def guard_scale(ranges, angle_min, angle_inc, laser_yaw, vx, vy,
+                stop=0.50, slow=0.90, cone=math.radians(40), self_range=0.30):
+    """0..1 limit on translation from a laser scan: 0 when something is within
+    `stop` metres of the lidar in the direction of travel (inside +-cone), 1
+    beyond `slow`. laser_yaw is the scan's zero direction in base_link."""
+    if math.hypot(vx, vy) < 1e-3:
+        return 1.0
+    d = math.atan2(vy, vx)
+    nearest = float('inf')
+    for i, r in enumerate(ranges):
+        if not (r == r) or r < self_range or r == float('inf'):
+            continue
+        if abs(wrap(angle_min + i * angle_inc + laser_yaw - d)) <= cone and r < nearest:
+            nearest = r
+    if nearest <= stop:
+        return 0.0
+    return min(1.0, (nearest - stop) / (slow - stop))
+
+
+class StuckDetector:
+    """True when the wheels have been asked to move the robot for `secs` and
+    it has not moved: wheels spinning without grip, or pushing on something.
+    (2026-11-30: two diagonal wheels spun for 35 s with the robot still.)"""
+
+    def __init__(self, secs=2.5, min_cmd=0.06, min_turn_cmd=0.25, min_move=0.012, min_turn=math.radians(2.0)):
+        self.secs, self.min_cmd, self.min_turn_cmd = secs, min_cmd, min_turn_cmd
+        self.min_move, self.min_turn = min_move, min_turn
+        self.hist = []                 # (t, x, y, th) while being driven
+
+    def update(self, t, pose, u):
+        driven = math.hypot(u[0], u[1]) > self.min_cmd or abs(u[2]) > self.min_turn_cmd
+        if not driven:
+            self.hist = []
+            return False
+        self.hist.append((t, pose[0], pose[1], pose[2]))
+        while len(self.hist) > 1 and t - self.hist[1][0] >= self.secs:
+            self.hist.pop(0)
+        t0, x0, y0, th0 = self.hist[0]
+        if t - t0 < self.secs:
+            return False
+        stuck = (math.hypot(pose[0] - x0, pose[1] - y0) < self.min_move
+                 and abs(pose[2] - th0) < self.min_turn)
+        if stuck:
+            self.hist = []
+        return stuck
+
+
+class WheelLoop:
+    """Speed loop for one wheel, run by the node instead of the hub's firmware
+    PID. The firmware loop winds up: a wheel held for two seconds at 200
+    counts/s came back at 1000 to 1700 and stayed fast for 0.65 to 1.5 s
+    (2026-11-30, both 20,6,0 and the hub's own 10,3,0), and it offers no
+    limit on its integral.
+
+    power = feed-forward + kp * error + integral
+      - feed-forward: the speed's share of full power, plus what it takes to
+        keep the robot rolling on the floor (`friction`). Measured on the
+        floor 2026-11-30: 0.23 power for 240 counts/s, about 0.25 to start
+        from rest. A wheel in the air needs only 0.02, so calibrating there
+        (the first attempt) left the robot unable to start or to finish a move.
+      - integral: clamped to `i_max`, and unwound `unwind` times faster when
+        the wheel is going faster than asked, so what a stalled wheel stores
+        is small and gone within a tick or two of it coming free.
+      - kp is low because the loop runs at 25 Hz: with a wheel in the air,
+        kp * free_speed of 1.9 hunted and 5.6 thrashed; 0.7 to 0.9 is smooth.
+
+    Speeds in encoder counts/s, power -1..1.
+    """
+    free_speed = 2800.0      # counts/s at full power and 12 V (312 rpm, 537.7 counts a turn)
+    friction = 0.12          # power to keep the robot rolling (floor, 2026-11-30)
+    kp = 1.0 / 3000.0
+    ki = 1.0 / 400.0
+    i_max = 0.20
+    unwind = 4.0
+
+    def __init__(self):
+        self.i = 0.0
+
+    def reset(self):
+        self.i = 0.0
+
+    def step(self, target, measured, dt, volts=12.0):
+        if target == 0:
+            self.i = 0.0
+            return 0.0                       # the hub brakes the motor at zero power
+        err = target - measured
+        rate = self.ki * (self.unwind if err * self.i < 0 else 1.0)
+        self.i = max(-self.i_max, min(self.i_max, self.i + rate * err * dt))
+        ff = (target / self.free_speed) * (12.0 / max(volts, 9.0)) + math.copysign(self.friction, target)
+        return max(-1.0, min(1.0, ff + self.kp * err + self.i))
+
+
+class LiftDetector:
+    """Notices the robot being picked up and estimates how far up or down it
+    was moved (floor <-> workbench), from the hub IMU alone.
+
+    Handling starts on a clear sign that a hand has the robot: a vertical
+    acceleration, a change of tilt, or a roll/pitch rate that driving on a
+    flat floor does not produce. It ends when the IMU has been quiet for
+    `settle` seconds. The height change is the double integral of the
+    vertical acceleration over the episode (with a second of history from
+    before the trigger), corrected so that the vertical speed is zero at the
+    end, as it must be for a robot that was at rest before and after.
+
+    update() returns None, or once per episode a dict:
+      dz      height change, m (+ up)        peak   largest excursion, m
+      secs    how long it was handled        moved  True if it left its surface
+    Accuracy is rough (tens of cm): enough to tell bench from floor, not to
+    measure the bench.
+    """
+    a_start = 1.5        # m/s^2 vertical, for `a_count` samples in a row
+    a_count = 3
+    tilt_start = 8.0     # degrees away from the resting tilt
+    rate_start = 30.0    # deg/s roll or pitch
+    a_quiet, rate_quiet, settle = 0.5, 2.0, 1.5
+    history = 1.0        # s of samples kept from before the trigger
+    moved_m = 0.12       # an excursion over this means it left the surface
+
+    def __init__(self):
+        self.handled = False
+        self.buf = []            # (t, vertical acceleration) while idle: the last `history` seconds
+        self.ep = []             # the same, for the current episode
+        self.rest_tilt = None
+        self.hits = 0
+        self.quiet_since = None
+        self.height = 0.0        # running estimate of the surface's height above where it started
+        self.count = 0
+        self.last = None
+
+    @staticmethod
+    def vertical(accel, lin):
+        g = [a - b for a, b in zip(accel, lin)]
+        n = math.sqrt(sum(c * c for c in g)) or 1.0
+        return sum(l * c for l, c in zip(lin, g)) / n
+
+    def update(self, t, accel, lin, gyro, tilt):
+        az = self.vertical(accel, lin)
+        rate = max(abs(gyro[0]), abs(gyro[1]))
+        if not self.handled:
+            self.buf.append((t, az))
+            while self.buf and t - self.buf[0][0] > self.history:
+                self.buf.pop(0)
+            if self.rest_tilt is None:
+                self.rest_tilt = tilt
+            self.hits = self.hits + 1 if abs(az) > self.a_start else 0
+            if (self.hits >= self.a_count or abs(tilt - self.rest_tilt) > self.tilt_start
+                    or rate > self.rate_start):
+                self.handled, self.ep, self.buf, self.quiet_since, self.hits = True, list(self.buf), [], None, 0
+            elif abs(az) < self.a_quiet and rate < self.rate_quiet:
+                self.rest_tilt += 0.05 * (tilt - self.rest_tilt)     # follow slow changes at rest
+            return None
+        self.ep.append((t, az))
+        quiet = abs(az) < self.a_quiet and rate < self.rate_quiet and max(abs(g) for g in gyro) < self.rate_quiet
+        self.quiet_since = (self.quiet_since or t) if quiet else None
+        if self.quiet_since is None or t - self.quiet_since < self.settle:
+            return None
+        # Set down. Integrate, forcing the vertical speed to end at zero.
+        ep = [e for e in self.ep if e[0] <= self.quiet_since + 0.2]
+        span = ep[-1][0] - ep[0][0]
+        v = 0.0
+        for (t0, a0), (t1, a1) in zip(ep, ep[1:]):
+            v += 0.5 * (a0 + a1) * (t1 - t0)
+        bias = v / span if span > 0 else 0.0
+        v = z = peak = 0.0
+        for (t0, a0), (t1, a1) in zip(ep, ep[1:]):
+            dt = t1 - t0
+            v1 = v + (0.5 * (a0 + a1) - bias) * dt
+            z += 0.5 * (v + v1) * dt
+            v = v1
+            peak = max(peak, abs(z))
+        moved = peak > self.moved_m
+        if moved:
+            self.height += z
+            if abs(self.height) < 0.25:
+                self.height = 0.0           # back where it started, within what this can tell
+        self.count += 1
+        self.last = dict(dz=round(z, 2), peak=round(peak, 2), secs=round(span, 1), moved=moved)
+        self.handled, self.ep, self.rest_tilt, self.quiet_since = False, [], tilt, None
+        return self.last
+

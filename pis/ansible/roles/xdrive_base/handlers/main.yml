@@ -1,0 +1,6 @@
+---
+- name: Restart xdrive-base
+  ansible.builtin.systemd:
+    name: xdrive-base.service
+    state: restarted
+    daemon_reload: true
