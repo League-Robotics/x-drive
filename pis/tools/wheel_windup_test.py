@@ -56,6 +56,14 @@ def run(hub, label, step):
 
 
 def report(label, rows):
+    # Every sample, for charts: t, speed (counts/s, forward positive), current (mA).
+    path = '/tmp/windup_' + ''.join(ch if ch.isalnum() or ch in '.-' else '_' for ch in label) + '.csv'
+    try:
+        with open(path, 'w') as f:
+            f.write('t,speed,current_mA,target\n' + ''.join('%.4f,%d,%d,%d\n' % (r[0], r[1], r[2], TARGET) for r in rows))
+        print('     raw samples:', path)
+    except OSError:
+        pass
     sm = [(rows[i][0], sum(r[1] for r in rows[max(0, i - 7):i + 1]) / len(rows[max(0, i - 7):i + 1]), rows[i][2]) for i in range(len(rows))]
     held = [r for r in sm if r[0] > 1.5 and r[1] < 0.5 * TARGET]          # gripped = slowed to under half speed
     line = f'{label:12s}'
@@ -81,6 +89,22 @@ hub.init_peripherals()
 volts = hub.battery_voltage_mv() / 1000.0
 print(f'{NAMES[CH]} wheel, target {TARGET} counts/s, battery {volts:.2f} V. Grip and release once in each phase.')
 try:
+    if os.environ.get('PIDF'):
+        # Hub firmware 1.8+ with feed-forward: PIDF="P,I,D,F;P,I,D,F" tests each in turn and stops.
+        sys.path.insert(0, os.environ.get('PIDF_PATH', '/opt/xdrive_base'))
+        import pidf
+        for spec in os.environ['PIDF'].split(';'):
+            vals = [float(x) for x in spec.split(',')]
+            ctl = rhsp.HubVelocityController(hub, CH)
+            ctl.attach()
+            pidf.set_velocity_pidf(hub, CH, *vals)
+            ctl.command(SIGNS[CH] * TARGET)
+            rows = run(hub, spec, None)
+            ctl.command(0); ctl.detach()
+            hub.motors[CH].set_power(0)
+            report('PIDF ' + spec, rows)
+            time.sleep(4.0)
+        raise SystemExit
     for pid in [q for q in ((20, 6, 0), (10, 3, 0), (20, 0, 0)) if PHASES is None or str(q[1]) in PHASES]:
         ctl = rhsp.HubVelocityController(hub, CH)
         hub.motors[CH].set_velocity_pid(*pid)
@@ -123,7 +147,6 @@ try:
 finally:
     for ch in range(4):
         try:
-            hub.motors[ch].set_velocity_pid(20, 6, 0) if ch == CH else None
             hub.motors[ch].set_power(0)
         except Exception:
             pass

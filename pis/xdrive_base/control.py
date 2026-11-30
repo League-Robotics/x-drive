@@ -325,48 +325,70 @@ class StuckDetector:
 
 
 class WheelLoop:
-    """Speed loop for one wheel, run by the node instead of the hub's firmware
-    PID. The firmware loop winds up: a wheel held for two seconds at 200
-    counts/s came back at 1000 to 1700 and stayed fast for 0.65 to 1.5 s
-    (2026-11-30, both 20,6,0 and the hub's own 10,3,0), and it offers no
-    limit on its integral.
+    """Speed loop for one wheel, run by the node: feed-forward from a measured
+    motor model plus a small proportional correction, and no integral (the
+    WPILib recipe: SimpleMotorFeedforward + P).
 
-    power = feed-forward + kp * error + integral
-      - feed-forward: the speed's share of full power, plus what it takes to
-        keep the robot rolling on the floor (`friction`). Measured on the
-        floor 2026-11-30: 0.23 power for 240 counts/s, about 0.25 to start
-        from rest. A wheel in the air needs only 0.02, so calibrating there
-        (the first attempt) left the robot unable to start or to finish a move.
-      - integral: clamped to `i_max`, and unwound `unwind` times faster when
-        the wheel is going faster than asked, so what a stalled wheel stores
-        is small and gone within a tick or two of it coming free.
-      - kp is low because the loop runs at 25 Hz: with a wheel in the air,
-        kp * free_speed of 1.9 hunted and 5.6 thrashed; 0.7 to 0.9 is smooth.
+        volts = kS * sign(target) + kV * target + kA * target acceleration
+                + kp * (target - measured)
 
-    Speeds in encoder counts/s, power -1..1.
+    Why not the hub's own loop: its integral winds up. A wheel held for two
+    seconds at 200 counts/s came back at 1000 to 1100 for up to 1.5 s with
+    P 20, I 6, and still at 300 to 540 with feed-forward and I 1 to 2
+    (firmware 1.8.2); and its feed-forward has no friction term, so small
+    commands do nothing until the integral builds. With no integral there is
+    nothing to wind up, and friction is in the feed-forward.
+
+    The model is from pis/tools/wheel_sysid.py on the floor, 2026-11-30 (all
+    four wheels within 2 %): kS 0.87 V, kV 3.97 mV per count/s, kA 0.160 mV
+    per count/s^2 (time constant 40 ms). That run TURNS IN PLACE. Translating
+    takes twice the friction voltage (1.5 to 2.0 V, from the applied volts and
+    measured speeds of a tracking run with only the turning figure, when the
+    wheels ran at half their commanded speed), hence kS_translating and `share`. kp: at 25 Hz one volt moves the speed
+    158 counts/s in a tick, and with a tick or two of delay the loop gain
+    kp * 158 must stay well under 1; 0.3 is used. The proportional term is
+    also all that a held wheel can add (0.38 V at 200 counts/s), so on release
+    it runs about a third fast for a tick or two. (Earlier attempts without the model:
+    gain 1.9 hunted, 5.6 thrashed, and a feed-forward taken from a wheel in
+    the air could not move the robot.)
+
+    Speeds in encoder counts/s; returns power -1..1.
     """
-    free_speed = 2800.0      # counts/s at full power and 12 V (312 rpm, 537.7 counts a turn)
-    friction = 0.12          # power to keep the robot rolling (floor, 2026-11-30)
-    kp = 1.0 / 3000.0
-    ki = 1.0 / 400.0
-    i_max = 0.20
-    unwind = 4.0
+    kS = 0.87                # V: friction with the robot turning in place (each wheel rolls in its own plane)
+    kS_translating = 1.75    # V: driving straight or sideways, every wheel is also dragged across its rollers
+    breakaway = 1.35         # times more to start a wheel that is at rest (2.4 to 2.5 V seen without motion)
+    at_rest = 15.0           # counts/s
+    kV = 3.97e-3             # V per count/s
+    kA = 0.160e-3            # V per count/s^2
+    kp = 0.3 / 158.0         # V per count/s of error
+    ramp = 30.0              # counts/s over which the friction term comes in (no buzz around zero)
+    a_max = 4000.0           # counts/s^2: cap on the acceleration term
 
     def __init__(self):
-        self.i = 0.0
+        self.last = 0.0
 
     def reset(self):
-        self.i = 0.0
+        self.last = 0.0
 
-    def step(self, target, measured, dt, volts=12.0):
+    def step(self, target, measured, dt, volts=12.0, share=0.0):
+        """share: how much of this wheel's commanded speed comes from the robot translating
+        (0 = turning in place, 1 = driving straight or sideways); see friction_share()."""
+        acc = max(-self.a_max, min(self.a_max, (target - self.last) / dt)) if dt > 0 else 0.0
+        self.last = target
         if target == 0:
-            self.i = 0.0
             return 0.0                       # the hub brakes the motor at zero power
-        err = target - measured
-        rate = self.ki * (self.unwind if err * self.i < 0 else 1.0)
-        self.i = max(-self.i_max, min(self.i_max, self.i + rate * err * dt))
-        ff = (target / self.free_speed) * (12.0 / max(volts, 9.0)) + math.copysign(self.friction, target)
-        return max(-1.0, min(1.0, ff + self.kp * err + self.i))
+        ks = self.kS + (self.kS_translating - self.kS) * max(0.0, min(1.0, share))
+        if abs(measured) < self.at_rest:
+            ks *= self.breakaway             # not turning yet: it takes more to start than to keep going
+        v = (ks * max(-1.0, min(1.0, target / self.ramp)) + self.kV * target + self.kA * acc
+             + self.kp * (target - measured))
+        return max(-1.0, min(1.0, v / max(volts, 9.0)))
+
+
+def friction_share(cfg, vx, vy, wz):
+    """For each wheel, the part of its commanded speed that is the robot translating."""
+    wt, wr = wheels(cfg, vx, vy, 0.0), wheels(cfg, 0.0, 0.0, wz)
+    return [abs(a) / (abs(a) + abs(b)) if abs(a) + abs(b) > 1e-6 else 0.0 for a, b in zip(wt, wr)]
 
 
 class LiftDetector:

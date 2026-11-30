@@ -19,5 +19,12 @@ xdrive_base_status_file: /run/xdrive_base/status.json
 xdrive_base_lift_hook: ""
 xdrive_base_extra_args: ""
 # Hub wheel loop with feed-forward, P,I,D,F (hub firmware 1.8+); "" for the legacy PID.
-# From pis/tools/wheel_sysid.py on the floor, 2026-11-30, by REV's recipe.
-xdrive_base_wheel_pidf: "1.22,0.122,0,12.18"       # anything else from `base_node.py --help`
+# F from pis/tools/wheel_sysid.py on the floor (2026-11-30). REV's recipe P and I (1.22, 0.122) were too
+# soft to drive on; P 20 with I 1 tracks, and overshoots 1.6x for under 0.5 s when a held wheel is let go.
+# Used when xdrive_base_wheel_loop is hub.
+xdrive_base_wheel_pidf: "20,1,0,12.18"       # anything else from `base_node.py --help`
+# Wheel speed loop: "hub" (firmware, values above) or "host" (in the node: control.WheelLoop).
+xdrive_base_wheel_loop: host
+# A hand on the robot (hub IMU): "stop" cuts the wheels, drops the goal and tells the map owner on
+# set-down; "report" only shows it in the status.
+xdrive_base_lift_action: stop

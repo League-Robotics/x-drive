@@ -104,26 +104,33 @@ def test_stuck_detector():
 
 
 def test_wheel_loop_does_not_wind_up():
-    """A loaded wheel reaches its speed; held still for 3 s and let go, any
-    overshoot is over within a fifth of a second (the hub's loop: 0.65 to 1.5 s)."""
+    """Against the measured motor model: reaches its speed, follows a ramp, and a wheel
+    held still for 3 s comes back with only a brief, small overshoot (no integral to unwind)."""
     from control import WheelLoop
-    loop, v, dt, target, load = WheelLoop(), 0.0, 0.04, 200.0, 0.145
-    fast = []
+    loop, v, dt, volts = WheelLoop(), 0.0, 0.04, 11.6
+    seen_delay = [0.0, 0.0]                 # the hub's speed reading is about a tick and a half old
+    peak_after, fast = 0.0, []
     for k in range(int(12 / dt)):
         t = k * dt
-        power = loop.step(target, v, dt, volts=11.6)
+        target = min(200.0, 400.0 * t)                    # ramp up over 0.5 s
+        power = loop.step(target, seen_delay[0], dt, volts)
         if 4.0 <= t < 7.0:
             v = 0.0
-        else:   # motor as a first-order lag toward the speed this power gives against the load
-            free = max(0.0, power - load) * loop.free_speed * 11.6 / 12.0
-            v += (free - v) * dt / 0.1
-        if t >= 7.0 and v > 1.25 * target:
-            fast.append(t)
+        else:   # dv/dt = (V - kS - kV v) / kA, integrated over the tick
+            drive = power * volts - ((loop.kS * (loop.breakaway if v < 1 else 1.0)) if power > 0 else 0.0)
+            v_ss = max(0.0, drive) / loop.kV
+            v += (v_ss - v) * (1 - math.exp(-dt * loop.kV / loop.kA))
+        seen_delay = [seen_delay[1], v]
+        if t >= 7.0:
+            peak_after = max(peak_after, v)
+            if v > 1.25 * 200:
+                fast.append(t)
         if abs(t - 3.9) < dt / 2:
-            assert abs(v - target) < 15, v
-    assert not fast or fast[-1] - 7.0 < 0.2, fast
-    assert abs(v - target) < 15, v
-    assert loop.step(0, 50, dt) == 0.0 and loop.i == 0.0
+            assert abs(v - 200) < 10, v
+    assert peak_after < 1.6 * 200, peak_after           # the hub's loop: 1.6x to 5x, for 0.5 to 1.5 s
+    assert len(fast) <= 3, fast                           # and for 0.5 to 1.5 s
+    assert abs(v - 200) < 10, v
+    assert loop.step(0, 50, dt) == 0.0
 
 
 def test_lift_detector_estimates_bench_height():

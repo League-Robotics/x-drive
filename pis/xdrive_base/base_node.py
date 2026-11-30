@@ -36,7 +36,7 @@ import serial
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pidf  # noqa: E402
-from control import (Config, Controller, Estimator, ImuCheck, LiftDetector, StuckDetector, WheelLoop, guard_scale,  # noqa: E402
+from control import (Config, Controller, Estimator, ImuCheck, LiftDetector, StuckDetector, WheelLoop, friction_share, guard_scale,  # noqa: E402
                      rot, wheels, wrap)
 from otos import OTOS  # noqa: E402
 from revhub.bno055 import HubBNO055  # noqa: E402
@@ -134,7 +134,9 @@ class Base:
         port = rhsp.enumerate_hubs()[0]
         s = serial.Serial(port, 460800, timeout=0.2)
         s.reset_input_buffer(); s.reset_output_buffer(); s.close()
-        hub = rhsp.connect(port, timeout=0.15)
+        # A lost reply costs one timeout before the retry: answers take 2 to 10 ms, so 60 ms is plenty
+        # (at 150 ms a single lost reply was a 4-tick stall, seen after the 1.8.2 update).
+        hub = rhsp.connect(port, timeout=0.06)
         hub.start_keepalive(interval=0.5)
         hub.init_peripherals()
         for ch in range(4):
@@ -163,7 +165,8 @@ class Base:
                 log.info('wheel speed loop: the hub firmware, PID was %s, now %s', tuple(round(v, 3) for v in was),
                          tuple(round(v, 3) for v in hub.motors[0].get_velocity_pid()))
         else:
-            log.info('wheel speed loop: in this node (feed-forward + P, no wind-up)')
+            log.info('wheel speed loop: in this node (model feed-forward kS %.2f V, kV %.2f mV, kA %.3f mV; kp %.4f V per count/s; no integral)',
+                     WheelLoop.kS, WheelLoop.kV * 1000, WheelLoop.kA * 1000, WheelLoop.kp)
         hub.get_module_status(clear=True)
         self.hub = hub
         self.battery_mv = hub.battery_voltage_mv()
@@ -223,7 +226,8 @@ class Base:
         volts = (self.battery_mv or 12000) / 1000.0
         for ch in range(4):
             target = int(round(out[ch] / 5.0)) * 5
-            p = int(self.loops[ch].step(target, self.wheel_meas[ch], self.wheel_dt, volts) * 32767)
+            p = int(self.loops[ch].step(target, self.wheel_meas[ch], self.wheel_dt, volts,
+                                        self.wheel_share[ch]) * 32767)
             if p != self.power[ch]:
                 self.hub.motors[ch].set_power(p)
                 self.power[ch] = p
@@ -241,10 +245,12 @@ class Base:
         quiet_since = time.monotonic()
         imu_warned = 0.0
         recal_at = 0.0
+        slow_warned = 0.0
         stuck = StuckDetector()
         stuck_until = 0.0
         wheel_t = time.monotonic()
         self.wheel_meas, self.wheel_dt = [0] * 4, period
+        self.wheel_share = [0.0] * 4
         self.ctl.reset((0.0, 0.0, 0.0))
         while not self.stop.is_set():
             t0 = time.monotonic()
@@ -253,7 +259,9 @@ class Base:
                 now = time.monotonic()
                 self.wheel_meas = [int(getattr(bulk, f'motor{c}_velocity')) for c in range(4)]
                 self.wheel_dt, wheel_t = min(0.2, now - wheel_t), now
+                t_bulk = time.monotonic()
                 sample = self.otos.sample()
+                t_otos = time.monotonic()
                 # An IMU read costs 15 ms of the tick: every third tick while driving, every tick
                 # while the wheels are idle or a hand has the robot (the lift estimate needs the rate).
                 idle = all((v or 0) == 0 for v in applied)
@@ -264,6 +272,7 @@ class Base:
                     if lifted:
                         self.on_set_down(lifted)
                 fails = 0
+                t_read = time.monotonic()
             except Exception as exc:
                 fails += 1
                 if fails in (1, 10):
@@ -358,12 +367,17 @@ class Base:
                         imu_warned = t0
                         log.warning('OTOS and hub IMU headings are drifting apart at %+.2f deg/s', math.degrees(rate))
             out = wheels(self.cfg, *u)
+            self.wheel_share = friction_share(self.cfg, *u)
+            t_ctl = time.monotonic()
             try:
                 self.command_wheels(out, applied)
             except Exception as exc:
                 log.warning('motor command failed: %s', exc)
+            t_cmd = time.monotonic()
             # Idle housekeeping: gyro drift at rest, battery, hub status.
-            moving = any(abs(o) > 1 for o in out) or abs(self.est.wz) > 0.01
+            # The recalibration blocks this loop for about 1.7 s, so only with no goal and no command.
+            moving = (any(abs(o) > 1 for o in out) or abs(self.est.wz) > 0.01
+                      or self.ctl.goal is not None or any(abs(v) > 1e-6 for v in twist))
             if moving:
                 still_since, still_h = t0, None
             elif still_h is None and t0 - still_since > 1.0:
@@ -372,7 +386,7 @@ class Base:
                 # th alone never creeps at rest (the estimator drops it), so
                 # add the dropped part back to see the OTOS's own drift.
                 drift = (self.est.th + self.est.th_dropped - still_h[1]) / (t0 - still_h[0])
-                if abs(drift) > math.radians(0.01) and t0 - recal_at > 60.0:
+                if abs(drift) > math.radians(0.02) and t0 - recal_at > 60.0:
                     recal_at = t0
                     log.info('OTOS heading drifting %+.3f deg/s at rest: recalibrating', math.degrees(drift))
                     d2 = self.otos.calibrate_gyro()
@@ -392,6 +406,15 @@ class Base:
                     log.warning('hub status read failed: %s', exc)
             dt = time.monotonic() - t0
             worst = max(dt, worst * 0.995)
+            if dt > 0.15 and t0 - slow_warned > 0.5:      # a late tick leaves the wheels on their last command
+                slow_warned = t0
+                log.warning('slow tick %.0f ms: hub inputs %.0f, OTOS %.0f, IMU %.0f, control %.0f, wheel commands %.0f, '
+                            'housekeeping %.0f (state %s)', dt * 1000, (t_bulk - t0) * 1000, (t_otos - t_bulk) * 1000,
+                            (t_read - t_otos) * 1000, (t_ctl - t_read) * 1000, (t_cmd - t_ctl) * 1000,
+                            (time.monotonic() - t_cmd) * 1000, self.ctl.state)
+                log.warning('  OTOS I2C since the last report: %d busy answers, slow calls %s',
+                            self.otos.dev.busy, self.otos.dev.slow[-6:])
+                self.otos.dev.busy, self.otos.dev.slow = 0, []
             mv = [int(getattr(bulk, f'motor{c}_velocity')) for c in range(4)]
             self.snap = dict(t=time.time(), pose=pose, vel=(self.est.vx, self.est.vy, self.est.wz),
                              state=self.ctl.state, ref=tuple(self.ctl.ref), err=self.ctl.err, imu=imu,

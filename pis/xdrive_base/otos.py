@@ -32,14 +32,21 @@ class HubI2C:
 
     def __init__(self, hub, bus, addr):
         self.ses, self.dest, self.bus, self.addr = hub.session, hub.address, bus, addr
+        self.busy, self.slow = 0, []         # counters for diagnosis; the caller may reset them
 
     def _tx(self, fn, *args):
         for _ in range(100):
+            t0 = time.monotonic()
             try:
                 return fn(self.dest, self.bus, *args)
             except rhsp.errors.NackError as exc:
                 if 'NACK 41' not in str(exc):
                     raise
+                self.busy += 1                   # the hub's I2C was still working on the last request
+            finally:
+                dt = time.monotonic() - t0
+                if dt > 0.04:                    # the hub did not answer at once: the library retried
+                    self.slow.append((getattr(fn, '__name__', '?'), round(dt * 1000)))
         raise RuntimeError('hub I2C bus stayed busy')
 
     def _done(self, query):

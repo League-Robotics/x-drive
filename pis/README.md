@@ -297,6 +297,41 @@ heimdall's web_video_server shows any image topic on the ROS domain:
 
 ## Change log
 
+- 2026-11-30 (afternoon, Claude with Eric): **wheel speed loop reworked, hub firmware updated.**
+  - The hub's velocity PID winds up: a wheel held 2 s at 200 counts/s and let go came back at
+    1000 to 1100 (5x) for 0.65 to 1.5 s, with 20,6,0 and with the hub's own 10,3,0. Charts and
+    data: `pis/scratch/` (`pis/tools/plot_tests.py` makes them).
+  - **Hub firmware 1.7.2 -> 1.8.2** (adds feed-forward to the firmware loop), flashed from
+    vidar with `pis/tools/hub_flash.py`. It cannot be done from thor: **resetting the hub
+    cuts power to thor and heimdall** (both rebooted on every reset pulse; vidar did not), so
+    the two Pi 4s appear to run from the hub's +5 V outputs, which are rated 2 A together
+    (PINOUT.md). Not confirmed by looking at the wiring. That would also explain why they
+    reboot when the motors pull hard.
+  - Motors characterised on the floor, turning in place (`pis/tools/wheel_sysid.py`,
+    `wheel_sysid_fit.py`): kS 0.87 V, kV 3.97 mV per count/s, kA 0.160 mV per count/s^2
+    (40 ms), top speed about 2690 counts/s at 11.6 V; all four wheels within 2 %.
+    Translating takes about twice the friction voltage (1.5 to 2.0 V; about 2.5 V to start).
+  - Firmware PIDF (`pis/xdrive_base/pidf.py`, `--wheel-pidf`): REV's recipe (1.22, 0.122, 0,
+    12.18) left the wheels at 66 % of their commanded speed; 20, 2 tracked but still came
+    back at 2.6x after a hold, 20, 1 at 1.6x; and with no friction term small commands do
+    nothing for seconds. Kept as the fallback (`xdrive_base_wheel_loop: hub`).
+  - **In use: `control.WheelLoop` in the node** (`xdrive_base_wheel_loop: host`): the measured
+    model as feed-forward, friction by how much of the motion is translation, a small
+    proportional term, no integral. Tracking moves: all reached in 2 to 4 s, mean 17 mm off
+    the reference while moving. Not yet held by hand on the floor.
+  - Two brown-outs on the way, both mine, from untested wheel-loop gains (a gain tripled
+    without a free-running check; an integral added without a model). Rule since: measure
+    the plant first, one change at a time, charts of every run.
+  - Lift detection (`control.LiftDetector`, hub IMU): two real lifts caught, heights rough
+    (+0.55 m and -1.37 m for a bench of about 0.9 m). `xdrive_base_lift_action: stop` cuts
+    the wheels while a hand has the robot and asks vidar to start a new SLAM map on set-down
+    (`POST /api/map/reset`).
+  - Since 1.8.2 the hub's I2C reads of the OTOS and IMU sometimes take 150 to 700 ms
+    (logged as `slow tick`); not fixed. The idle gyro recalibration no longer runs with a
+    goal active (it blocks the loop for 1.7 s).
+  - vidar's colour stream is YUYV now: MJPG frames arrived corrupt on its USB 2 link.
+  - vidar (Pi 5) does not restart after a supply dip; the Pi 4s do. Its logs just stop.
+
 - 2026-11-30 (overnight, Claude): xdrive_base written and deployed on thor
   (replaces revhub.service there); slam_toolbox installed on vidar and a first
   map made. **Brown-out at 06:50 UTC**: a wheel PID step test (all four wheels
