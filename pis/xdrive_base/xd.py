@@ -47,7 +47,7 @@ def spin(secs):
         rclpy.spin_once(node, timeout_sec=0.05)
 
 
-def wait_status(secs=5.0):
+def wait_status(secs=15.0):      # discovery on thor sometimes takes well over 5 s (2026-11-30)
     n = len(status)
     end = time.time() + secs
     while len(status) == n and time.time() < end:
@@ -80,13 +80,27 @@ elif a.what == 'goto':
         g['w'] = a.w
     s0 = wait_status()
     wait_sub(goto_pub)
+    # A goal published the moment the node is discovered is sometimes lost (seen 2026-11-30:
+    # the tool saw the node's subscription, the node never got the message). So send it again
+    # until the status shows it was taken. For that the goal must mean the same thing each
+    # time: a --base goal is turned into an odom one here, from the pose in the status.
+    # (Not for more than half a turn: an odom-frame yaw is taken the short way round.)
+    if a.base and abs(yaw) <= math.pi:
+        th0 = math.radians(s0['yaw_deg'])
+        g = dict(g, frame='odom', x=s0['x'] + x * math.cos(th0) - y * math.sin(th0),
+                 y=s0['y'] + x * math.sin(th0) + y * math.cos(th0), yaw=th0 + yaw)
+    resend = g['frame'] == 'odom'
     goto_pub.publish(String(data=json.dumps(g)))
     t0 = time.time()
     seen_goal = False
     s = s0
+    sent = 1
     while time.time() - t0 < a.timeout:
         s = wait_status()
         seen_goal = seen_goal or s['state'] == 'goal'
+        if resend and not seen_goal and s['state'] != 'reached' and sent < 6:
+            goto_pub.publish(String(data=json.dumps(g)))
+            sent += 1
         if seen_goal and s['state'] != 'goal':
             break
         if not seen_goal and s['state'] == 'reached' and time.time() - t0 > 1.5:

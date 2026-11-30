@@ -1,0 +1,13 @@
+{
+ "map": "shop_20261130_full",
+ "note": "Places in this map's coordinates (m). The map frame is only valid while SLAM keeps this map; a reset starts a new frame.",
+ "floor_camera_nadir": {
+  "x": -0.62,
+  "y": -0.14,
+  "how": "AprilCam camera 7 read the robot tag at (-7.3, 10.6) cm with the robot at map (-0.622, -0.145), 2026-11-30",
+  "aprilcam_target_cm": [
+   -5.98,
+   11.7
+  ]
+ }
+}

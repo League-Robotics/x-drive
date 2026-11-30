@@ -27,6 +27,7 @@ import logging
 import math
 import os
 import signal
+import socket
 import sys
 import threading
 import time
@@ -37,7 +38,7 @@ import serial
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pidf  # noqa: E402
-from control import (Config, Controller, Estimator, ImuCheck, LiftDetector, StuckDetector, WheelLoop, friction_share, guard_scale,  # noqa: E402
+from control import (Config, Controller, Estimator, ImuCheck, LiftDetector, Recovery, SlipDetector, StuckDetector, WheelLoop, friction_share, guard_scale,  # noqa: E402
                      rot, wheels, wrap)
 from otos import OTOS  # noqa: E402
 from revhub.bno055 import HubBNO055  # noqa: E402
@@ -75,12 +76,16 @@ def parse_args(argv=None):
     p.add_argument('--guard-stop', type=float, default=0.50, help='m from the lidar')
     p.add_argument('--guard-slow', type=float, default=0.90)
     p.add_argument('--laser-yaw', type=float, default=180.0, help='scan zero direction in base_link, deg')
+    p.add_argument('--cmd-port', type=int, default=8083,
+                   help='localhost UDP port for JSON commands from tools on this Pi (xdq); 0 = none')
     p.add_argument('--debug-stalls', type=float, default=0.0, metavar='SECS',
                    help='print every thread\'s stack when a control tick takes longer than this (0 = off)')
     p.add_argument('--lift-action', choices=('report', 'stop'), default='report',
                    help="when the IMU says a hand has the robot: 'report' only shows it in the status; "
                         "'stop' also cuts the wheels, drops the goal and calls --lift-hook on set-down. "
                         "'report' until the detector has been checked against real lifts")
+    p.add_argument('--lift-reset-m', type=float, default=0.35,
+                   help='call --lift-hook only if the height excursion while handled was at least this (m)')
     p.add_argument('--lift-hook', default='',
                    help='URL to POST when the robot has been picked up and put down somewhere else '
                         '(the map is void): gets dz and height in metres')
@@ -125,6 +130,8 @@ class Base:
         self.guard = 1.0
         self.note = ''
         self.lift = LiftDetector()
+        self.recover = Recovery()
+        self.slips = 0
         self.hub = self.vels = self.otos = self.imu = None
         self.failed = False
         self.logf = open(a.log, 'w') if a.log else None
@@ -191,7 +198,9 @@ class Base:
         log.info('handled for %.1f s: height change %+.2f m (peak %.2f)%s; surface now %+.2f m',
                  e['secs'], e['dz'], e['peak'], '' if e['moved'] else ', did not leave the surface',
                  self.lift.height)
-        if e['moved'] and self.a.lift_hook and self.a.lift_action == 'stop':
+        # Only a real lift voids the map. A bump or a shove also reads as 'handled' (2026-11-30: a
+        # 1.5 s jolt mid-tour gave +0.19 m and threw the map away), so ask for a bench-sized excursion.
+        if e['peak'] >= self.a.lift_reset_m and self.a.lift_hook and self.a.lift_action == 'stop':
             url = self.a.lift_hook + ('&' if '?' in self.a.lift_hook else '?') + \
                 'dz=%.2f&height=%.2f' % (e['dz'], self.lift.height)
 
@@ -250,6 +259,7 @@ class Base:
         recal_at = 0.0
         slow_warned = 0.0
         stuck = StuckDetector()
+        slip = SlipDetector()
         stuck_until = 0.0
         wheel_t = time.monotonic()
         self.wheel_meas, self.wheel_dt = [0] * 4, period
@@ -310,6 +320,8 @@ class Base:
                 twist = self.twist if t0 - self.twist_t < a.cmd_timeout else (0.0, 0.0, 0.0)
                 scan = self.scan
             for kind, arg in pending:
+                if kind in ('goto', 'stop'):
+                    self.recover.reset()             # a new instruction replaces any recovery under way
                 if kind == 'goto':
                     x, y, yaw = arg['x'], arg['y'], arg['yaw']
                     if arg.get('frame', 'odom') == 'base':
@@ -356,15 +368,38 @@ class Base:
                 if t0 < stuck_until:                # after a stuck stop: ignore commands for a moment
                     twist = (0.0, 0.0, 0.0)
                 u = self.ctl.step(period, pose, twist, scale)
-                self.ctl.goal_reached(pose)
+                if self.ctl.goal_reached(pose) and self.recover.active:
+                    nxt = self.recover.next(pose)            # a step of a recovery done: the next one
+                    if nxt:
+                        self.ctl.set_goal(*nxt)
+                if self.recover.active and self.ctl.goal is None:
+                    self.recover.reset()                     # the stick took over, or the goal went away
                 self.note = 'blocked' if scale == 0.0 else ''
+                # Two ways a goal stops making progress: wheels turning much faster than the robot
+                # moves (no grip), or driven for a while with the robot still.
+                why = None
+                if self.ctl.goal is not None and slip.update(
+                        t0, self.wheel_meas, wheels(self.cfg, self.est.vx, self.est.vy, self.est.wz)):
+                    why = 'wheels slipping'
                 if stuck.update(t0, pose, u):
-                    log.warning('stuck: driven for %.1f s without moving (wheels %s); stopping',
-                                stuck.secs, [int(getattr(bulk, f'motor{c}_velocity')) for c in range(4)])
-                    self.ctl.reset(pose)
-                    self.ctl.state = 'stuck'
-                    u = (0.0, 0.0, 0.0)
-                    stuck_until = t0 + 2.0
+                    why = 'driven %.1f s without moving' % stuck.secs
+                if why:
+                    nxt = self.recover.start(self.ctl.goal, pose) if self.ctl.goal is not None else None
+                    if nxt:
+                        self.slips += 1
+                        log.warning('%s (wheels %s): turning %.0f degrees to get off it, try %d of %d',
+                                    why, self.wheel_meas, math.degrees(self.recover.turn), self.recover.n,
+                                    self.recover.tries)
+                        self.ctl.set_goal(*nxt)
+                    else:
+                        log.warning('stuck: %s (wheels %s); stopping', why, self.wheel_meas)
+                        self.recover.reset()
+                        self.ctl.reset(pose)
+                        self.ctl.state = 'stuck'
+                        u = (0.0, 0.0, 0.0)
+                        stuck_until = t0 + 2.0
+                if self.recover.active:
+                    self.note = (self.note + ' ' if self.note else '') + 'getting unstuck (%s)' % self.recover.phase
                 if t0 < stuck_until:
                     self.note = 'stuck: stopped'
                 if abs(rate) > math.radians(0.15):          # 20 s average
@@ -512,8 +547,39 @@ class Base:
         names = ['front_left', 'front_right', 'rear_left', 'rear_right']
         last_t = 0.0
         n = 0
+        # A command channel that does not depend on ROS discovery, for tools on this Pi (xdq):
+        # JSON datagrams on localhost. {"goto": {...}} as /xdrive/goto, {"cmd": "stop"},
+        # {"vel": [vx, vy, wz]} as /cmd_vel_direct. (On thor, a fresh ROS tool often failed to
+        # find this node at all, 2026-11-30.)
+        udp = None
+        if a.cmd_port:
+            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            udp.bind(('127.0.0.1', a.cmd_port))
+            udp.setblocking(False)
         while not self.stop.is_set():
             rclpy.spin_once(node, timeout_sec=0.01)
+            while udp is not None:
+                try:
+                    data, peer = udp.recvfrom(4096)
+                except (BlockingIOError, OSError):
+                    break
+                try:
+                    msg = json.loads(data)
+                    if 'goto' in msg:
+                        g = msg['goto']
+                        g = dict(g, x=float(g.get('x', 0.0)), y=float(g.get('y', 0.0)), yaw=float(g.get('yaw', 0.0)))
+                        with self.lock:
+                            self.pending.append(('goto', g))
+                    elif msg.get('cmd') in ('stop', 'zero', 'calibrate'):
+                        with self.lock:
+                            self.pending.append((msg['cmd'], None))
+                    elif 'vel' in msg:
+                        with self.lock:
+                            self.twist = tuple(float(v) for v in msg['vel'][:3])
+                            self.twist_t = time.monotonic()
+                    udp.sendto(b'ok', peer)
+                except Exception as exc:
+                    log.warning('bad command datagram %r: %s', data[:80], exc)
             s = self.snap
             if s is None or s['t'] == last_t:
                 continue
@@ -567,6 +633,7 @@ class Base:
                              otos_creep_dropped_deg=round(math.degrees(s['dropped']), 3),
                              drifting_apart_deg_s=round(math.degrees(s['rate']), 3),
                              hub_tilt_deg=round(m.tilt_deg, 1)),
+                    unstuck=dict(turns=self.slips, now=self.recover.phase),
                     lift=dict(in_hand=self.lift.handled, surface_m=round(self.lift.height, 2),
                               count=self.lift.count, last=self.lift.last),
                     worst_tick_ms=round(s['worst'] * 1000, 1)))

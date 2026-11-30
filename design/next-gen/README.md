@@ -1,0 +1,286 @@
+# Next-generation robot
+
+Ground-up design for the robot that follows the X-drive. The X-drive is the
+test bed where ideas get tried; this one is meant to look good and work
+better. Everything is open: drivetrain, electrical system, computers.
+
+This directory will hold the notes and research (this file and others beside
+it) and the CAD. Status: **notes only, nothing decided** (2026-11-30).
+
+Lines marked (Eric) are what Eric said. Lines marked (ours) are Claude's
+commentary and have not been agreed. Numbers marked "from memory" have not
+been checked against a datasheet.
+
+## What Eric wants (2026-11-30)
+
+### Size and look
+- FTC form factor, about the size of the current robot.
+- Neat and tidy. Wiring that will not change (power distribution, for
+  example) can be zip-tied down and look finished. Things that do change must
+  still be easy to move. Nothing should *have* to be buttoned down; it should
+  just be possible when wanted.
+
+### Power
+- Much cleaner wire routing and "real robotic power distribution".
+- Keep the power tool batteries, but carry two (maybe three).
+- Hot swap: pull one battery and replace it while the other keeps the machine
+  booted. Both can be swapped, one at a time.
+- Rails: 5 V, 12 V, and possibly a higher voltage for the motors.
+- The REV Expansion Hub is optional; a different motor controller is fine.
+- The motors need not be FTC motors. They could run at a much higher voltage
+  (40 V was mentioned); Eric suspects they would work better there.
+
+### Computing and sensors
+- A wide and changing mix of computers: several Raspberry Pis, a Jetson Nano,
+  and perhaps a small desktop-class machine (a mini PC of the Beelink kind,
+  or something like agony or buzzkill).
+- Several cameras, and a lidar on top.
+
+### The big idea: a mobile base and a separate tower
+- The **base** is a self-contained mobile platform. Its wheel layout can vary
+  (differential, two fixed wheels plus two omnis, four omnis, X-drive), or
+  there can be several different bases.
+- The base carries the batteries, the motors, and its own processor, which
+  runs the odometry: one optical flow sensor and one physical dead wheel unit.
+- The base offers the tower three things: threaded mounting points, a serial
+  port (commands in), and a power output (high-power 12 V).
+- With two batteries in the base, pulling one may stop the motors, but the
+  12 V output to the tower must not drop.
+- The **tower** is whatever goes on top. One idea: a mini rack, with aluminium
+  angle uprights drilled and threaded like a 19-inch rack, taking shelves.
+
+## Commentary (ours)
+
+### The base / tower split is the right first decision
+It turns one big design into two smaller ones joined by a short written
+contract: a bolt pattern, one power connector, one data connector. It also
+means the drivetrain choice does not block anything else. The first job is
+therefore to write that contract down, before either half is drawn.
+
+The test bed argues for it too. On the X-drive the Pi 4s appear to run from
+the REV hub's 5 V outputs, and resetting the hub reboots them
+([pis/README.md](../../pis/README.md)). In the new design no computer is
+powered through a motor controller.
+
+Suggested additions to the contract:
+- An **e-stop / motor-enable line**, so the tower or a button can stop the
+  motors without touching computer power.
+- A **"power is going away" signal** and battery state on the serial link, so
+  tower computers can shut down cleanly.
+- Decide whether the data link is USB (simplest for a Pi or PC on top),
+  UART, or CAN. Our pick: USB serial, with the protocol kept simple enough
+  to carry over a UART later.
+
+### Power: three ways to arrange two packs
+A power tool pack is five lithium cells in series, roughly 15 to 21 V (from
+memory; depends on the brand, which is not recorded in this repo yet).
+
+| | Motor bus | Pull one pack | Cost |
+|---|---|---|---|
+| A. Both packs OR-ed onto one bus | Pack voltage, about 18 V | Everything keeps running, motors included | Two ideal-diode controllers. Simplest. |
+| B. Packs in series for the motors | About 36 to 40 V | Motors stop, tower stays up (exactly what Eric described) | Each pack needs its own *isolated* converter to the 12 V bus, because the two packs no longer share a ground. |
+| C. One pack for motors, one for computers | Pack voltage | Pulling the computer pack kills the computers unless OR-ed anyway | No real advantage over A. |
+
+- A gives hot swap with the least hardware and does not stop the motors.
+- B is the only one that gets to 40 V, and its behaviour matches Eric's
+  description ("it makes the motors stop, but it doesn't interrupt the 12 V").
+- Either way the packs need a low-voltage cut-off on the robot. Many tool
+  packs rely on the tool to stop discharging them (from memory; check for the
+  brand in use).
+
+### Do the motors want 40 V?
+Honest answer: probably not, for this robot. Higher voltage buys top speed
+and thinner wires for the same power. The trouble seen on the test bed is
+brown-outs and low-speed control, not a lack of speed or power. The goBILDA
+Yellow Jackets are 12 V brushed motors; running them far above that shortens
+their life. Going to 40 V really means changing to different motors
+(brushless, with their own controllers), which is a bigger step than the
+voltage alone.
+
+Our pick to start the discussion: arrangement A, motors on the pack bus at
+about 18 V through a controller that limits current, and keep 36 to 40 V as
+a later base variant. The base/tower contract does not change either way.
+
+### Power to the tower
+- Send **12 V** up, at high current, and convert to 5 V on each shelf, right
+  next to the computer that uses it. Long 5 V runs at several amps are what
+  cause Pi under-voltage warnings.
+- A mini PC may want 19 V rather than 12 V, and a Jetson takes a range (both
+  from memory). To check before fixing the tower rail at 12 V; the
+  alternative is to send raw pack voltage up as a second rail.
+- Rough budget (from memory, to be checked): Pi 5 up to 25 W, Pi 4 15 W,
+  Jetson 10 to 25 W, mini PC 30 to 65 W. A full tower is 100 to 150 W, so
+  the 12 V output needs about 10 to 15 A.
+- "Real" distribution: a fused block with one fuse per branch, locking
+  connectors of one or two families only (for example XT60 for the main
+  feed, XT30 or Powerpole for branches), a main switch, and a separate
+  motor-enable.
+
+### Tidy but adjustable
+Split the wiring into two kinds:
+- **Fixed harness**: inside the base, and a riser up one tower upright
+  carrying 12 V and Ethernet. Cut to length, tied down, never touched.
+- **Patch leads**: each shelf has a power tap and a network port close by, so
+  whatever sits on the shelf connects with a short lead. Moving a computer
+  means moving a shelf and two short cables.
+
+### Tower as a mini rack
+- The 10-inch "mini rack" standard already exists: panels 254 mm wide, hole
+  centres 236.5 mm apart, 1U = 44.45 mm (from memory). The current frame is
+  about 312 x 272 outside, so a 10-inch rack fits the footprint. Shelves, Pi
+  mounts and small switches can be bought or downloaded for it.
+- The other option is our own uprights with M4 holes on an 8 mm pitch, which
+  matches goBILDA and the LEGO-spaced parts already made for this robot.
+- These can be combined: 10-inch width, with extra holes on the 8 mm pitch.
+- Watch the height. A tall tower with a mini PC on a small base tips more
+  easily; the batteries low in the base help. The lidar needs to sit above
+  the uprights, or they shadow it.
+
+### Drivetrain
+Deferred on purpose; the split lets it be. For the record:
+- Differential: simplest, best traction and wheel odometry, cannot strafe.
+- X-drive: holonomic, but the 45-degree corners waste footprint.
+- Mecanum: holonomic in a plain rectangle with FTC parts; roller slip makes
+  wheel odometry poor, which the optical flow sensor and dead wheel cover.
+
+## Decisions and answers (dated)
+
+- 2026-11-30 (Eric): batteries are **Makita** (18 V), but the brand is not
+  fixed. He wondered whether 12 V packs would save space by dropping a buck
+  converter. Ours: they would not. A "12 V max" tool pack is three cells,
+  about 9 to 12.6 V over a discharge, so a steady 12 V rail still needs a
+  converter, and a harder one (it must step up as well as down). Retail
+  listings (they disagree, so approximate): 18 V 5 Ah BL1850B about
+  105 to 113 x 73 x 62 mm, 0.61 to 0.64 kg, 90 Wh; 12 V 4 Ah BL1041B about
+  87 x 64 x 56 mm, 0.38 kg, 43 Wh. Half the energy for a pack 20 mm shorter.
+  Our pick: stay with the 18 V packs.
+- 2026-11-30 (Eric): **motors may stop when a pack is pulled**; you do not
+  want them moving during a swap anyway. Ours: this does not force the series
+  arrangement (B). Arrangement A plus a switch on each battery bay that drops
+  the motor-enable line gives the same behaviour with no isolated converters.
+  B is only needed if 36 to 40 V motors are wanted.
+- 2026-11-30 (Eric): **suspension**. On the garage concrete the test bed
+  sometimes sits with two wheels on a high spot and the other two spinning.
+  The new base needs some give so wheel loads even out. About 6 mm (1/4 in)
+  of travel is enough; something simple, like a pivot and a rubber bumper.
+  See "Suspension" below.
+- 2026-11-30 (Eric): the tower is a **bought 10-inch rack**. Height still to
+  choose; see "Rack height" below.
+
+### Suspension (ours)
+Four wheels on a rigid frame only all touch on a flat floor. The simplest cure
+is not four springs but one pivot: mount one pair of wheels (front or back) on
+a beam that rocks about a pin along the robot's centre line. The base then
+stands on three points (two wheels and the pin) and all four wheels always
+carry load, with no springs to tune. Rubber bumpers each side limit the rock
+to about 6 mm at the wheel.
+- It works for every drivetrain on the list; for a differential base the
+  rocking pair is the casters or omnis.
+- The tower bolts to the fixed half. Until the beam reaches a bumper the
+  rocking end gives no resistance to tipping sideways, so the bumpers should
+  be close (which the small travel allows) and the heavy parts should sit
+  over the fixed pair.
+- Motors on the rocking beam need a little slack in their cables. That is
+  the one place in the fixed harness that has to flex.
+
+### Rack height (ours)
+DeskPi RackMate figures from retail listings (to check on DeskPi's own pages
+before buying; listings disagree):
+
+| Rack | Units | Outside W x D x H, mm |
+|---|---|---|
+| T0 | 4U | 280 x 200 x 274 |
+| T1 | 8U | not found; about 200 deep |
+| T2 | 12U | 281 x 260 x 596 |
+
+1U is 44.45 mm. The racks are taller than their units alone (4U is 178 mm)
+because of the top and bottom plates.
+
+The 280 x 200 footprint fits inside the current frame (about 312 x 272).
+With a base about 120 mm tall (a guess: wheel plus battery height) and the
+lidar adding about 60 mm:
+
+| Rack | Robot height, about |
+|---|---|
+| 4U (T0) | 450 mm (18 in, the FTC size limit) |
+| 8U (T1) | 630 mm |
+| 12U (T2) | 780 mm |
+
+For comparison, the test bed's verticals are 288 mm, close to the T0's 274.
+Our pick: **4U**. It keeps the robot at its present size and inside 18 in,
+and a tower twice as tall as the base is wide would tip easily. 4U is tight
+for everything on the list at once (say 1U of Pis, 1U mini PC, 2U Jetson),
+so the network switch and all power conversion should live in the base.
+
+- 2026-11-30 (Eric): **4U rack**, and **no 40 V for now**. So: power
+  arrangement A (both packs OR-ed onto one bus at pack voltage), with a
+  switch in each battery bay on the motor-enable line.
+
+- 2026-11-30 (Eric): **no REV Expansion Hub.** Other motor controllers, most
+  likely of the RoboClaw kind, fed raw battery voltage. One 12 V converter
+  for all the electronics; 5 V made where it is needed.
+- 2026-11-30 (Eric): first base is an **X-drive, with the rocking-pair
+  suspension**.
+- 2026-11-30 (Eric): **two processors in the base**: a real-time
+  microcontroller (his hunch: a Teensy 4 or similar; an RP2040-class board or
+  an Arduino UNO Q were also mentioned) that is a USB device and reads
+  encoders, and a Raspberry Pi as the programmable one. So the base has its
+  own 5 V converter, and the base's data connection to the tower is
+  **Ethernet**.
+- 2026-11-30 (ours, NOT yet agreed): Eric said the two batteries go **in
+  series**. The sketches keep them side by side on one bus (arrangement A)
+  because series conflicts with three other things he has said:
+  1. Two 18 V packs in series are 30 to 42 V. The RoboClaw 2x15A is listed
+     at 34 V maximum (Pololu, goBILDA, ServoCity listings), and Basicmicro
+     warns that a full battery and braking spikes both count.
+  2. In series, pulling one pack opens the circuit, so the computers lose
+     power too unless each pack has its own isolated converter.
+  3. "No 40 V for now" (earlier the same day).
+  On one bus the controllers see 15 to 21 V, inside the "24 V" he expects.
+- 2026-11-30 (ours): with X-drive motors pointing at the centre, two packs
+  side by side at the back do not fit at motor height. Sketch 3 puts one pack
+  on each side between the wheels, pulled out sideways, and the controllers,
+  micro and Pi on a tray above the motors. Motor size is a guess (80 x 36).
+- 2026-11-30 (Eric): drawings are given as **PNG** (or a served page), not SVG.
+
+- 2026-11-30 (Eric): **side by side (one bus) is agreed.** Pack orientation
+  corrected: the pack slides in from outside toward the centre, latch on the
+  outside, mounted upside down on a mount fixed to the base. So its long
+  (slide) axis points into the robot, not along the side.
+  Ours, in sketches v4: one pack per side, end on, mount on the base floor
+  (15 thick, a guess). End on, a pack reaches 113 into the base, where the
+  X-drive motors converge, so the base grew from 300 to **350 long**. This
+  fit depends on the motor length, guessed at 80. If the real motors are
+  longer the packs do not fit between them, and the ways out are a longer
+  base, a deck about 25 higher with the packs above the motor ends, or
+  shorter motors. To settle: measure the motor, and look at a real Makita
+  mount.
+
+- 2026-11-30 (Eric's question): must an X-drive be an X? What about a square
+  with one wheel per side, like a **pinwheel**? Ours: it works, as long as
+  each wheel sits toward one end of its side (at the middle of the sides the
+  robot cannot turn). It is an X-drive turned 45 degrees: straight ahead it
+  has the wheel's own speed (the X has 1.4 times that) and two wheels
+  pushing. The motors lie along the edges, which frees a 160 square of floor
+  in the middle of a 300 square, enough for both packs and the controllers.
+  But every side is then walled in by a wheel and a motor: the opening is 39
+  and a pack needs about 83 to slide through, so side loading needs a 350
+  square (motors guessed 100 long), or packs loaded from below or above.
+  [Sketch 4](sketches/4_pinwheel.png). Not decided.
+
+## Open questions for Eric
+1. Is 350 long acceptable, or should the base stay at 300 and grow upward?
+2. Which motors? Their length decides whether the packs fit between them.
+3. Is the rocking pair the front?
+
+## Sketches (2026-11-30, v4)
+Concept sketches, not drawings: sizes are round guesses, nothing measured.
+Redraw with `python3 tools/sketches_svg.py` (PNGs in `sketches/`, SVG
+sources in `sketches/svg/`).
+
+1. [Power](sketches/1_power.png)
+2. [Side view](sketches/2_side.png)
+3. [Base from above](sketches/3_base_top.png)
+
+Still to draw: the interface page (bolt pattern, 12 V and Ethernet
+connectors), and the tray above the motors.

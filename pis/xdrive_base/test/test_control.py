@@ -167,3 +167,29 @@ def test_lift_detector_estimates_bench_height():
     assert len(events) == 2 and not events[1]['moved'], events
     assert abs(d.height - H) < 0.2
 
+
+def test_slip_detector_and_recovery():
+    from control import Goal, Recovery, SlipDetector
+    d = SlipDetector()
+    # driving normally: wheels a little ahead of the body while it speeds up
+    assert not any(d.update(k * 0.04, [300, -300, 300, -300], [220, -220, 220, -220]) for k in range(50))
+    # one diagonal pair spinning, robot still
+    hits = [d.update(2 + k * 0.04, [700, 0, 0, -800], [0, 0, 0, 0]) for k in range(20)]
+    assert hits.index(True) in (15, 16) and not any(hits[:15])
+    # a single slipping wheel is not enough
+    assert not any(d.update(4 + k * 0.04, [700, 0, 0, 0], [0, 0, 0, 0]) for k in range(40))
+
+    r = Recovery(tries=2)
+    goal = Goal(1.0, 0.5, 0.2, 0.2, 1.0)
+    step = r.start(goal, (0.4, 0.1, 0.0))
+    assert r.active and step[:2] == (0.4, 0.1) and abs(step[2] - math.radians(30)) < 1e-9     # turn where it stands
+    step = r.next((0.4, 0.1, 0.52))
+    assert step[:3] == (1.0, 0.5, 0.52)                         # on to the same place, keeping the new heading
+    step = r.start(Goal(*step), (0.7, 0.3, 0.52))              # slips again on the way: turn further
+    assert abs(step[2] - (0.52 + math.radians(30))) < 1e-9
+    assert r.next((0.7, 0.3, 1.04))[:3] == (1.0, 0.5, 1.04)
+    assert r.next((1.0, 0.5, 1.04)) == (1.0, 0.5, 0.2, 0.2, 1.0)   # there: now the heading that was asked for
+    assert r.next((1.0, 0.5, 0.2)) is None and not r.active
+    r.start(goal, (0, 0, 0)); r.start(goal, (0, 0, 0))
+    assert r.start(goal, (0, 0, 0)) is None                    # out of tries
+

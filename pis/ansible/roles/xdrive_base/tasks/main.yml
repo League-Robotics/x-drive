@@ -27,6 +27,8 @@
   loop:
     - xd.py
     - xd
+    - xdq.py
+    - xdq
 
 - name: xdrive-base.service
   ansible.builtin.template:

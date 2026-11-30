@@ -15,6 +15,7 @@ Printed parts for the X-drive FTC robot. Follows the garage
 | `viewer/` | 3D viewer build (garage 3D Viewer Reference): `bash design/viewer/build.sh` writes `viewer/frame.html` at the repo root. Serve the repo root (`python3 -m http.server 8773`) and open http://127.0.0.1:8773/viewer/frame.html |
 | `tools/` | Build scripts. |
 | `scratch/` | Renders and comparison pages (generated). |
+| `next-gen/` | Notes, research and CAD for the next-generation robot (mobile base plus tower). Start at [next-gen/README.md](next-gen/README.md). |
 
 ## Parts identified on the robot (2026-11-21)
 

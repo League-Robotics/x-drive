@@ -49,12 +49,14 @@ function draw() {
   gl.uniform1f(gl.getUniformLocation(prog, 'byz'), document.getElementById('byz').checked ? 1 : 0);
   gl.drawArrays(gl.POINTS, 0, count);
 }
+// ?m=NAME shows data/NAME.bin (a saved model) instead of the live one, data/shop.bin.
+const MODEL = new URLSearchParams(location.search).get('m') || 'shop';
 let first = true, lastT = 0;
 async function load() {
   try {
-    const meta = await (await fetch('data/shop.json', {cache: 'no-store'})).json();
+    const meta = await (await fetch(`data/${MODEL}.json`, {cache: 'no-store'})).json();
     if (meta.t !== lastT) {
-      const a = new Float32Array(await (await fetch('data/shop.bin', {cache: 'no-store'})).arrayBuffer());
+      const a = new Float32Array(await (await fetch(`data/${MODEL}.bin`, {cache: 'no-store'})).arrayBuffer());
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, a, gl.DYNAMIC_DRAW);
       const lp = gl.getAttribLocation(prog, 'p'), lc = gl.getAttribLocation(prog, 'col');
       gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 24, 0);
@@ -64,7 +66,7 @@ async function load() {
         let sx = 0, sy = 0; for (let i = 0; i < a.length; i += 6) { sx += a[i]; sy += a[i + 1]; }
         cam.target = [sx / count, sy / count, 0.5]; first = false;
       }
-      document.getElementById('n').textContent = `${count.toLocaleString()} points, ${meta.frames} frames this run, ${(meta.voxel * 100).toFixed(1)} cm grid`;
+      document.getElementById('n').textContent = (meta.name ? meta.name + ': ' : '') + `${count.toLocaleString()} points, ${(meta.voxel * 100).toFixed(1)} cm grid` + (meta.name ? '' : `, ${meta.frames} frames this run (live)`);
       draw();
     }
   } catch (e) { document.getElementById('n').textContent = 'no model yet'; }

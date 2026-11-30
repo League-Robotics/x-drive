@@ -7,22 +7,29 @@ by nginx on thor, which proxies /api/ here.
   GET /api/state              JSON: pose (map and odom), scan, map info, age of each input
                               (the drive status is thor's own /drive/status.json)
   GET /api/frame/VIEW.jpg     VIEW = color | depth | overlay | lidar  (lidar = scan drawn on colour)
+  GET /api/keyframe.zip       one colour + depth still with calibration and camera pose, for model building
   GET /api/map.png            the SLAM map, row 0 at the top (north = +y)
+  POST /api/plan, GET /api/plan  a planner's view (JSON), kept for the page: path, target, edges, keep-out
   POST /api/map/reset         throw the map away and start again (the robot was lifted); bumps map_epoch
   GET /api/cloud.bin          float32 x,y,z,r,g,b per point, metres, colour 0..1. Options:
                               ?step=4 (every Nth pixel) &frame=base_link|map &max=4000 (mm)
-                              &fmt=packed (int16 x,y,z mm + uint8 r,g,b: 9 bytes a point)
+                              &fmt=packed (int16 x,y,z mm + uint8 r,g,b: 9 bytes a point).
+                              Header X-Camera: the camera's x,y,z in the same frame
 
 The camera is mounted upside down: images are turned half a turn here
 (--no-flip if it is ever mounted upright). Points use TF, which already has
 the mounting.
 """
 import argparse
+import collections
+import io
 import json
 import math
+import os
 import subprocess
 import threading
 import time
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cv2
@@ -30,7 +37,7 @@ import numpy as np
 import rclpy
 from nav_msgs.msg import OccupancyGrid
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
-from sensor_msgs.msg import CameraInfo, Image, LaserScan
+from sensor_msgs.msg import CameraInfo, Image, Imu, LaserScan
 from tf2_ros import Buffer, TransformListener
 
 BASE, MAP, ODOM = 'base_link', 'map', 'odom'
@@ -58,6 +65,8 @@ class Sensors:
         self.lock = threading.Lock()
         self.msg = {}                 # name -> (wall time, message)
         self.map_png = (None, b'')    # (stamp key, png bytes)
+        self.cloud_origin = [0.0, 0.0, 0.0]
+        self.plan = (0.0, b'{}')       # (wall time, JSON) last posted by a planner
         try:
             self.epoch = int(open(args.epoch_file).read())
         except (OSError, ValueError):
@@ -66,6 +75,13 @@ class Sensors:
         TransformListener(self.buf, node)
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        # The 3D camera's accelerometer: which way is up, for levelling each point cloud. The robot
+        # rocks a degree or two from place to place on an uneven floor; the mount angle cannot follow that.
+        self.acc = collections.deque(maxlen=200)          # (wall time, frame, (ax, ay, az))
+        self.level_R, self.level_deg = np.eye(3), 0.0
+        node.create_subscription(Imu, args.accel, lambda m: self.acc.append(
+            (time.time(), m.header.frame_id, (m.linear_acceleration.x, m.linear_acceleration.y, m.linear_acceleration.z))),
+            qos_profile_sensor_data)
         for name, typ, topic, qos in (
                 ('color', Image, args.color, qos_profile_sensor_data),
                 ('depth', Image, args.depth, qos_profile_sensor_data),
@@ -187,6 +203,27 @@ class Sensors:
         return img
 
     # ── points ──────────────────────────────────────────────
+    def level(self):
+        """3x3 rotation that makes base_link level by the camera's accelerometer: p_level = R @ p_base.
+        Uses the last 0.4 s; keeps the previous answer while the robot is accelerating (the reading
+        is then not just gravity) or if the correction would be implausibly large."""
+        now = time.time()
+        recent = [a for a in list(self.acc) if now - a[0] < 0.4]
+        if len(recent) >= 5:
+            t = self.tf(BASE, recent[-1][1])
+            g = np.mean([a[2] for a in recent], axis=0)
+            if t is not None and abs(np.linalg.norm(g) - 9.81) < 0.35:
+                up = t[:3, :3] @ (g / np.linalg.norm(g))             # 'up' as base_link sees it
+                axis = np.cross(up, [0.0, 0.0, 1.0])
+                sin, cos = np.linalg.norm(axis), float(up[2])
+                ang = math.atan2(sin, cos)
+                if sin > 1e-6 and ang < math.radians(8.0):
+                    k = axis / sin
+                    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+                    self.level_R = np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * (K @ K)
+                    self.level_deg = math.degrees(ang)
+        return self.level_R
+
     def cloud(self, step=4, frame=BASE, max_mm=None, packed=False):
         """Points from the depth image, every `step` pixels, in `frame`
         (base_link, or map: placed with SLAM's pose as it is right now)."""
@@ -194,6 +231,9 @@ class Sensors:
         if d is None or cam is None:
             return b''
         (fx, fy, cx, cy), t = cam
+        if self.args.level:
+            L = np.eye(4); L[:3, :3] = self.level()
+            t = L @ t
         if frame != BASE:
             world = self.tf(frame, BASE)
             if world is None:
@@ -209,12 +249,40 @@ class Sensors:
             rgb = c[::step, ::step][ok][:, ::-1].astype(np.float32) / 255.0
         else:
             rgb = np.full((len(z), 3), 0.7, np.float32)
+        self.cloud_origin = [round(float(v), 3) for v in t[:3, 3]]      # the camera, in the cloud's frame
         if packed:      # 9 bytes a point instead of 24: int16 mm, uint8 colour (the Wi-Fi is the slow part)
             rec = np.empty(len(z), dtype=[('p', '<i2', 3), ('c', 'u1', 3)])
             rec['p'] = np.clip(np.round(p[:, :3] * 1000), -32768, 32767)
             rec['c'] = np.round(rgb * 255)
             return rec.tobytes()
         return np.hstack([p[:, :3].astype(np.float32), rgb]).tobytes()
+
+    def keyframe(self):
+        """One still for model building, as a zip: color.png (as the camera gives it, NOT turned
+        upright, so the calibration applies), depth.png (16-bit mm, registered to colour) and
+        meta.json: the calibration K, the camera's pose in the map (4x4, levelled by the
+        accelerometer), the robot's map pose, and the two image timestamps."""
+        cm, dm, cam = self.get('color', 2.0), self.get('depth', 2.0), self.camera()
+        world = self.tf(MAP, BASE)
+        if cm is None or dm is None or cam is None or world is None:
+            return b''
+        (fx, fy, cx, cy), t = cam
+        L = np.eye(4); L[:3, :3] = self.level()
+        T = world @ L @ t
+        col = np.frombuffer(cm.data, np.uint8).reshape(cm.height, cm.step)[:, :cm.width * 3].reshape(cm.height, cm.width, 3)
+        col = col if cm.encoding == 'bgr8' else col[:, :, ::-1]
+        dep = np.frombuffer(dm.data, np.uint16).reshape(dm.height, dm.width)
+        ok1, cpng = cv2.imencode('.png', np.ascontiguousarray(col))
+        ok2, dpng = cv2.imencode('.png', np.ascontiguousarray(dep))
+        stamp = lambda m: m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
+        meta = {'K': [fx, fy, cx, cy], 'width': cm.width, 'height': cm.height, 'T_map_camera': T.tolist(),
+                'pose_map': pose2d(world), 'chassis_tilt_deg': round(self.level_deg, 2),
+                'stamp_color': stamp(cm), 'stamp_depth': stamp(dm), 'upside_down': bool(self.args.flip),
+                'camera_frame': 'optical: x right, y down, z forward (of the image as stored)', 'depth_unit': 'mm'}
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_STORED) as z:
+            z.writestr('meta.json', json.dumps(meta)); z.writestr('color.png', cpng.tobytes()); z.writestr('depth.png', dpng.tobytes())
+        return buf.getvalue()
 
     # ── map and state ───────────────────────────────────────
     def map_image(self):
@@ -245,10 +313,14 @@ class Sensors:
         self.map_png = (None, b'')
         self.node.get_logger().info(f'map reset {self.epoch}: {why}')
         subprocess.Popen(['sudo', '-n', 'systemctl', 'restart', self.args.slam_unit])
+        # This node does not find the restarted slam_toolbox again (no /map, no map pose, seen
+        # 2026-11-30), but a fresh process does: leave once SLAM is up, and systemd restarts us.
+        threading.Timer(15.0, lambda: os._exit(0)).start()
         return self.epoch
 
     def state(self):
-        out = {'t': round(time.time(), 2), 'map_epoch': self.epoch,
+        self.level()
+        out = {'t': round(time.time(), 2), 'map_epoch': self.epoch, 'plan_t': round(self.plan[0], 2), 'chassis_tilt_deg': round(self.level_deg, 2),
                'age': {n: self.age(n) for n in ('color', 'depth', 'scan', 'map')}}
         for name, parent in (('pose_map', MAP), ('pose_odom', ODOM)):
             t = self.tf(parent, BASE)
@@ -274,16 +346,25 @@ def make_handler(sensors):
         def log_message(self, *a):
             pass
 
-        def send(self, body, ctype, code=200):
+        def send(self, body, ctype, code=200, extra=None):
             self.send_response(code)
             self.send_header('Content-Type', ctype)
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
             self.wfile.write(body)
 
         def do_POST(self):
-            if self.path.split('?')[0] == '/api/map/reset':
+            if self.path.split('?')[0] == '/api/plan':        # a planner's view, for the page to draw
+                n = int(self.headers.get('Content-Length', 0))
+                if 0 < n < 2_000_000:
+                    sensors.plan = (time.time(), self.rfile.read(n))
+                    self.send(b'{}', 'application/json')
+                else:
+                    self.send(b'too big', 'text/plain', 413)
+            elif self.path.split('?')[0] == '/api/map/reset':
                 n = sensors.reset_map(self.path.partition('?')[2])
                 self.send(json.dumps({'map_epoch': n}).encode(), 'application/json')
             else:
@@ -300,12 +381,20 @@ def make_handler(sensors):
                 elif path == '/api/map.png':
                     png = sensors.map_image()
                     self.send(png or b'no map', 'image/png' if png else 'text/plain', 200 if png else 503)
+                elif path == '/api/keyframe.zip':
+                    z = sensors.keyframe()
+                    self.send(z or b'not ready', 'application/zip' if z else 'text/plain', 200 if z else 503)
+                elif path == '/api/plan':
+                    self.send(sensors.plan[1], 'application/json')
                 elif path == '/api/cloud.bin':
                     q = dict(kv.split('=', 1) for kv in self.path.partition('?')[2].split('&') if '=' in kv)
-                    self.send(sensors.cloud(step=max(1, int(q.get('step', 4))), frame=q.get('frame', BASE),
-                                            max_mm=float(q['max']) if 'max' in q else None,
-                                            packed=q.get('fmt') == 'packed'),
-                              'application/octet-stream')
+                    body = sensors.cloud(step=max(1, int(q.get('step', 4))), frame=q.get('frame', BASE),
+                                         max_mm=float(q['max']) if 'max' in q else None,
+                                         packed=q.get('fmt') == 'packed')
+                    # Where the camera was, for free-space carving: every point is seen along a
+                    # straight line from here.
+                    self.send(body, 'application/octet-stream',
+                              extra={'X-Camera': ','.join(str(v) for v in sensors.cloud_origin)} if body else None)
                 else:
                     self.send(b'not found', 'text/plain', 404)
             except (BrokenPipeError, ConnectionResetError):
@@ -330,6 +419,9 @@ def main():
     ap.add_argument('--self-range', type=float, default=0.30, help='lidar hits nearer than this are the robot')
     ap.add_argument('--slam-unit', default='xdrive-slam.service', help='restarted by POST /api/map/reset')
     ap.add_argument('--epoch-file', default='/var/tmp/golem_map_epoch')
+    ap.add_argument('--accel', default='/camera/gyro_accel/sample', help="the 3D camera's IMU (sensor_msgs/Imu)")
+    ap.add_argument('--no-level', dest='level', action='store_false',
+                    help='do not level point clouds with the accelerometer')
     ap.add_argument('--no-flip', dest='flip', action='store_false', help='camera is mounted upright')
     args = ap.parse_args()
 

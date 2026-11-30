@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Shop model, textured surfaces</title>
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+<style>
+  html, body { margin:0; height:100%; background:#0b0d12; color:#dfe4ee; font:13px system-ui, sans-serif; }
+  model-viewer { width:100%; height:100%; background:#0b0d12; }
+  #info { position:fixed; left:12px; top:10px; background:rgba(15,18,24,.8); padding:8px 10px; border-radius:6px; line-height:1.5; }
+</style></head>
+<body>
+<model-viewer id="mv" camera-controls touch-action="pan-y" interaction-prompt="none" exposure="1.1" shadow-intensity="0"
+  camera-orbit="30deg 55deg 12m" min-camera-orbit="auto 0deg 1m" max-camera-orbit="auto 180deg 40m" field-of-view="45deg"></model-viewer>
+<div id="info"><b>Shop model</b>: flat surfaces textured from the robot's photographs<br>
+drag: turn · two-finger or right-drag: move · wheel: zoom · <span id="n"></span></div>
+<script>
+  const name = new URLSearchParams(location.search).get('m') || 'shop_textured';
+  document.getElementById('mv').src = `data/${name}.glb?t=${Date.now()}`;
+  document.getElementById('n').textContent = name + '.glb';
+</script>
+</body></html>

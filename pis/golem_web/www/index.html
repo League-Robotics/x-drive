@@ -48,7 +48,7 @@
   <section><h2>Map and lidar <small id="f-map"></small></h2><div class="view tall"><canvas id="map"></canvas></div></section>
   <section><h2>Point cloud and lidar ring <small>drag to turn, wheel to zoom</small></h2><div class="view tall"><canvas id="cloud"></canvas></div></section>
 </main>
-<footer>Depth colours: red near, blue far (0.2 to 4 m). Map: white free, black wall, grey unknown; green is the live lidar scan.</footer>
+<footer>Depth colours: red near, blue far (0.2 to 4 m). Map: white free, black wall, grey unknown; small green dots are the live lidar scan. While the planner runs: pink is too close to something to drive, purple is something low seen by the depth camera, blue dots are unexplored edges, grey crosses are edges ruled out for now, the green line is the planned path and the green ring its target.</footer>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -81,6 +81,7 @@ for (const view of document.querySelectorAll('.view[data-frame]')) {
 
 // ── State: drive status (thor) and sensors (vidar) ───────────────────
 let state = null, drive = null, mapImg = null, mapKey = null;
+let plan = null, planT = 0, planImg = null;      // what a planner last posted (explore_map.py)
 function setChip(id, text, cls) { const e = $(id); e.textContent = text; e.className = cls || ''; }
 async function pollDrive() {
   for (;;) {
@@ -109,6 +110,13 @@ async function pollState() {
       state = await (await fetch('/api/state', {cache: 'no-store'})).json();
       const late = Object.entries(state.age).filter(([k, a]) => a === null || a > (k === 'map' ? 30 : 2)).map(([k]) => k);
       setChip('c-sens', late.length ? 'no ' + late.join(', ') : 'all live', late.length ? 'warn' : 'ok');
+      if (state.plan_t && state.plan_t !== planT) {
+        planT = state.plan_t;
+        fetch('/api/plan', {cache: 'no-store'}).then(r => r.json()).then(p => {
+          plan = p; planImg = null;
+          if (p.overlay_png) { const im = new Image(); im.onload = () => { planImg = im; }; im.src = 'data:image/png;base64,' + p.overlay_png; }
+        }).catch(() => {});
+      }
       if (state.map && state.map.key !== mapKey) {
         const im = new Image(), key = state.map.key;
         im.onload = () => { mapImg = im; mapKey = key; };
@@ -157,6 +165,27 @@ function drawMap() {
   for (let x = Math.ceil(x0); x <= x1; x++) { g.moveTo(X(x), Y(y0)); g.lineTo(X(x), Y(y1)); }
   for (let y = Math.ceil(y0); y <= y1; y++) { g.moveTo(X(x0), Y(y)); g.lineTo(X(x1), Y(y)); }
   g.stroke();
+  // The planner's view, while it is fresh: keep-out, unexplored edges, ruled-out spots, path, target.
+  const kp = devicePixelRatio || 1;
+  if (plan && plan.t && state.t - plan.t < 30) {
+    if (planImg) {
+      const ax = plan.origin[0], ay = plan.origin[1], bx = ax + plan.w * plan.res, by = ay + plan.h * plan.res;
+      g.imageSmoothingEnabled = false; g.drawImage(planImg, X(ax), Y(by), (bx - ax) * s, (by - ay) * s);
+    }
+    g.fillStyle = '#2a78d6';
+    for (const [fx, fy] of plan.frontiers || []) { g.beginPath(); g.arc(X(fx), Y(fy), 4 * kp, 0, 7); g.fill(); }
+    g.strokeStyle = '#8b93a5'; g.lineWidth = 1.5 * kp;
+    for (const [dx, dy] of plan.dead || []) {
+      g.beginPath(); g.moveTo(X(dx) - 4 * kp, Y(dy) - 4 * kp); g.lineTo(X(dx) + 4 * kp, Y(dy) + 4 * kp);
+      g.moveTo(X(dx) + 4 * kp, Y(dy) - 4 * kp); g.lineTo(X(dx) - 4 * kp, Y(dy) + 4 * kp); g.stroke();
+    }
+    if (plan.path && plan.path.length) {
+      g.strokeStyle = '#1baf7a'; g.lineWidth = 3 * kp; g.lineJoin = 'round'; g.beginPath();
+      plan.path.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.stroke();
+    }
+    if (plan.target) { g.strokeStyle = '#1baf7a'; g.lineWidth = 2.5 * kp; g.beginPath(); g.arc(X(plan.target[0]), Y(plan.target[1]), 8 * kp, 0, 7); g.stroke(); }
+    $('f-map').textContent = 'planner: ' + (plan.frontiers || []).length + ' unexplored edges' + (plan.note ? ', ' + plan.note : '');
+  }
   if (!pose) return;
   const [px, py, th] = pose, co = Math.cos(th), si = Math.sin(th), k = devicePixelRatio || 1;
   if (state.scan) {

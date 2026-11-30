@@ -324,6 +324,76 @@ class StuckDetector:
         return stuck
 
 
+class SlipDetector:
+    """True when two or more wheels have been turning much faster than the
+    robot's own measured motion calls for, for `secs`: they are spinning
+    without grip. On an uneven floor the rigid frame can rest on one diagonal
+    pair of wheels and the other pair spins (2026-11-30: 620 commanded, 700 to
+    840 measured, robot still).
+
+    measured: wheel speeds from the encoders. expected: what the wheels would
+    be doing for the body velocity the odometry reports, wheels(cfg, vx, vy, wz).
+    """
+
+    def __init__(self, secs=0.6, excess=200.0, wheels_needed=2):
+        self.secs, self.excess, self.wheels_needed = secs, excess, wheels_needed
+        self.since = None
+
+    def update(self, t, measured, expected):
+        slipping = sum(1 for m, e in zip(measured, expected) if abs(m) - abs(e) > self.excess)
+        if slipping < self.wheels_needed:
+            self.since = None
+            return False
+        if self.since is None:
+            self.since = t
+        if t - self.since < self.secs:
+            return False
+        self.since = None
+        return True
+
+
+class Recovery:
+    """What to do when a goal stops making progress (wheels slipping, or
+    driven without moving): turn in place a little, which moves the wheels
+    off the high spots they were bridging, carry on to the same place with
+    the new heading, and only then turn to the heading that was asked for.
+    Each new stall on the way turns a bit further; after `tries` it gives up.
+
+    start() and next() return the next goal as (x, y, yaw, v, w), or None.
+    """
+
+    def __init__(self, turn=math.radians(30.0), tries=4, w=0.8):
+        self.turn, self.tries, self.w = turn, tries, w
+        self.reset()
+
+    def reset(self):
+        self.final, self.phase, self.n = None, None, 0
+
+    @property
+    def active(self):
+        return self.phase is not None
+
+    def start(self, goal, pose):
+        if self.final is None:
+            self.final = (goal.x, goal.y, goal.yaw, goal.v, goal.w)
+        self.n += 1
+        if self.n > self.tries:
+            return None
+        self.phase = 'turn'
+        return (pose[0], pose[1], pose[2] + self.turn, self.final[3], self.w)
+
+    def next(self, pose):
+        """The current step was reached."""
+        if self.phase == 'turn':
+            self.phase = 'go'
+            return (self.final[0], self.final[1], pose[2], self.final[3], self.final[4])
+        if self.phase == 'go':
+            self.phase = 'final'
+            return self.final
+        self.reset()
+        return None
+
+
 class WheelLoop:
     """Speed loop for one wheel, run by the node: feed-forward from a measured
     motor model plus a small proportional correction, and no integral (the

@@ -77,7 +77,7 @@ def main():
     ap.add_argument('--step', type=float, default=0.6, help='longest forward move, m')
     ap.add_argument('--v', type=float, default=0.2)
     ap.add_argument('--w', type=float, default=0.7)
-    ap.add_argument('--max-stuck', type=int, default=3, help='give up after this many stuck stops')
+    ap.add_argument('--max-stuck', type=int, default=8, help='give up after this many stuck stops')
     ap.add_argument('--pause', type=float, default=1.0, help='stand still this long after each move (for the model)')
     ap.add_argument('--radius', type=float, default=5.0, help='do not go further than this from the start, m')
     a = ap.parse_args()
@@ -152,11 +152,20 @@ def main():
             pose = (get(a.base + '/api/state')['pose_map'] or pose)
             for k in range(4):
                 visited.append([pose[0] + 0.4 * math.cos(pose[2]), pose[1] + 0.4 * math.sin(pose[2])])
-            r = xd(f'goto -0.20 0 0 --base --v 0.15 --timeout 12')
-            print(f'         stuck ({stucks}); backing out 0.20 m: {r.get("result")}', flush=True)
-            if r.get('result') != 'reached':
+            # On this floor the rigid frame can end up resting on one diagonal pair of wheels while
+            # the other pair spins. Backing out uses all four; if that sticks too, a small turn
+            # shifts which wheels carry the weight.
+            for what, cmd in (('backing out 0.20 m', 'goto -0.20 0 0 --base --v 0.2 --timeout 12'),
+                              ('turning 35 degrees', 'goto 0 0 35 --base --w 0.7 --timeout 12'),
+                              ('turning back 70 degrees', 'goto 0 0 -70 --base --w 0.7 --timeout 12')):
+                r = xd(cmd)
+                print(f'         stuck ({stucks}); {what}: {r.get("result")}', flush=True)
+                if r.get('result') == 'reached':
+                    break
+                time.sleep(3.0)
+            else:
                 xd('cmd stop')
-                sys.exit(f'stop: could not back out: {r}')
+                sys.exit(f'stop: could not get free: {r}')
             continue
         if r.get('result') != 'reached':
             xd('cmd stop')
