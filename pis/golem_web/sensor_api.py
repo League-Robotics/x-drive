@@ -10,6 +10,8 @@ by nginx on thor, which proxies /api/ here.
   GET /api/keyframe.zip       one colour + depth still with calibration and camera pose, for model building
   GET /api/map.png            the SLAM map, row 0 at the top (north = +y)
   POST /api/plan, GET /api/plan  a planner's view (JSON), kept for the page: path, target, edges, keep-out
+  GET /api/grid/info, lidar.npz, depth.npz   the count grids in the fixed shop frame (gridmap.py)
+  POST /api/grid/anchor       {x, y, rot}: SLAM map -> shop frame, from the floor camera
   POST /api/map/reset         throw the map away and start again (the robot was lifted); bumps map_epoch
   GET /api/cloud.bin          float32 x,y,z,r,g,b per point, metres, colour 0..1. Options:
                               ?step=4 (every Nth pixel) &frame=base_link|map &max=4000 (mm)
@@ -27,6 +29,7 @@ import json
 import math
 import os
 import subprocess
+import sys
 import threading
 import time
 import zipfile
@@ -35,10 +38,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2
 import numpy as np
 import rclpy
+import rclpy.duration
+import rclpy.time
 from nav_msgs.msg import OccupancyGrid
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
+from geometry_msgs.msg import Twist
 from sensor_msgs.msg import CameraInfo, Image, Imu, LaserScan
+from std_msgs.msg import String
 from tf2_ros import Buffer, TransformListener
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gridmap import GridMap  # noqa: E402
+from navigator import Localizer, Navigator, match_anchor  # noqa: E402
 
 BASE, MAP, ODOM = 'base_link', 'map', 'odom'
 
@@ -66,11 +77,23 @@ class Sensors:
         self.msg = {}                 # name -> (wall time, message)
         self.map_png = (None, b'')    # (stamp key, png bytes)
         self.cloud_origin = [0.0, 0.0, 0.0]
-        self.plan = (0.0, b'{}')       # (wall time, JSON) last posted by a planner
         try:
             self.epoch = int(open(args.epoch_file).read())
         except (OSError, ValueError):
             self.epoch = 0
+        self.grid = GridMap(args.grid_dir) if args.grid_dir else None
+        if (self.grid and self.grid.saved_anchor and not self.grid.saved_anchor.get('fitted')      # a fitted one is fitted afresh
+                and self.grid.saved_anchor.get('slam') == self.slam_instance()):
+            self.grid.anchor = self.grid.saved_anchor          # same SLAM map as when it was set: still good
+        self.grid_seen = {'scan': None, 'depth': 0.0, 'poses': collections.deque(maxlen=30), 'n': 0}
+        self.plan = (0.0, b'{}')       # (wall time, JSON) last posted by a planner
+        self.nav = Navigator(self.grid, args.allowed) if self.grid else None
+        self.loc = Localizer(self.grid) if self.grid else None
+        self.loc_n = 0
+        self.drive = (0.0, None)       # (wall time, the drive node's status)
+        self.match = None              # last fit of SLAM's map to the count grid
+        self.vel_pub = node.create_publisher(Twist, '/cmd_vel_direct', 10)
+        node.create_subscription(String, 'xdrive/status', self._drive_status, 10)
         self.buf = Buffer()
         TransformListener(self.buf, node)
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
@@ -89,6 +112,12 @@ class Sensors:
                 ('scan', LaserScan, '/scan', qos_profile_sensor_data),
                 ('map', OccupancyGrid, '/map', latched)):
             node.create_subscription(typ, topic, lambda m, n=name: self._got(n, m), qos)
+
+    def _drive_status(self, m):
+        try:
+            self.drive = (time.time(), json.loads(m.data))
+        except ValueError:
+            pass
 
     def _got(self, name, m):
         with self.lock:
@@ -299,6 +328,182 @@ class Sensors:
             self.map_png = (key, png.tobytes() if ok else b'')
         return self.map_png[1]
 
+    # ── count grids (gridmap.py) ────────────────────────────
+    def slam_instance(self):
+        """Names the running SLAM map: this boot, this start of slam_toolbox, this map epoch."""
+        try:
+            boot = open('/proc/sys/kernel/random/boot_id').read().strip()
+            since = subprocess.run(['systemctl', 'show', self.args.slam_unit, '-p', 'ActiveEnterTimestampMonotonic', '--value'],
+                                   capture_output=True, text=True, timeout=3).stdout.strip()
+        except Exception:
+            boot, since = '?', '?'
+        return f'{boot}/{since}/{self.epoch}'
+
+    def grid_tick(self):
+        """Called about 10 times a second: add the newest lidar sweep and depth frame to the grids,
+        but only while the robot has been standing still (a sweep or frame taken while moving is
+        smeared, and its pose is from another instant)."""
+        g = self.grid
+        if g is None or g.anchor is None or g.anchor.get('fitted'):
+            return                    # a fitted anchor is good enough to drive by, not to add counts with
+        world = self.tf(MAP, BASE)
+        if world is None:
+            return
+        now = time.time()
+        seen = self.grid_seen
+        seen['poses'].append((now, world[0, 3], world[1, 3], math.atan2(world[1, 0], world[0, 0])))
+        recent = [q for q in seen['poses'] if now - q[0] < 0.5]
+        if len(recent) < 4 or now - recent[0][0] < 0.35:
+            return
+        still = (max(math.hypot(q[1] - recent[-1][1], q[2] - recent[-1][2]) for q in recent) < 0.004
+                 and max(abs((q[3] - recent[-1][3] + math.pi) % (2 * math.pi) - math.pi) for q in recent) < math.radians(0.25))
+        if not still:
+            return
+        scan = self.get('scan', 0.5)
+        if scan is not None and scan is not seen['scan']:
+            seen['scan'] = scan
+            pts, _ = self.scan_points()
+            t_laser = self.tf(BASE, scan.header.frame_id)
+            if pts is not None and t_laser is not None:
+                pm = np.c_[pts, np.ones(len(pts))] @ world.T
+                origin = (world @ t_laser)[:2, 3]
+                seen['n'] += 1
+                g.add_scan(pm[:, :2], origin, passes=seen['n'] % 3 == 0)
+        if now - seen['depth'] > 0.2:
+            d, cam = self.depth_mm(), self.camera()
+            if d is not None and cam is not None:
+                seen['depth'] = now
+                (fx, fy, cx, cy), t = cam
+                L = np.eye(4); L[:3, :3] = self.level()
+                T = world @ L @ t
+                z = d[::2, ::2].astype(np.float32) / 1000.0
+                v, u = np.mgrid[0:d.shape[0]:2, 0:d.shape[1]:2].astype(np.float32)
+                ok = (z > 0.25) & (z < 3.5)
+                zz = z[ok]
+                p = np.stack([(u[ok] - cx) * zz / fx, (v[ok] - cy) * zz / fy, zz, np.ones_like(zz)], 1) @ T.T
+                g.add_depth(p[:, :3])
+        if g.stats['changed'] > g.stats['saved'] and now - g.stats['saved'] > 60:
+            g.save()
+
+    # ── navigation (navigator.py) ───────────────────────────
+    def depth_obstacles(self):
+        """Nx2 base_link x, y of depth points that stand on the floor in front of the robot (levelled
+        by the accelerometer), or None when there is no fresh depth image."""
+        m, cam = self.get('depth', 0.6), self.camera()
+        if m is None or cam is None:
+            return None
+        d = np.frombuffer(m.data, np.uint16).reshape(m.height, m.width)
+        (fx, fy, cx, cy), t = cam
+        L = np.eye(4); L[:3, :3] = self.level()
+        T = L @ t
+        z = d[::4, ::4].astype(np.float32) / 1000.0
+        v, u = np.mgrid[0:d.shape[0]:4, 0:d.shape[1]:4].astype(np.float32)
+        ok = (z > 0.25) & (z < 2.5)
+        zz = z[ok]
+        if len(zz) < 200:
+            return None               # covered, or dark: as good as dead
+        p = np.stack([(u[ok] - cx) * zz / fx, (v[ok] - cy) * zz / fy, zz, np.ones_like(zz)], 1) @ T.T
+        rng = np.hypot(p[:, 0], p[:, 1])
+        keep = (p[:, 2] > 0.08 + 0.04 * rng) & (p[:, 2] < 0.50) & (rng > 0.26) & (rng < 2.0)
+        return p[keep, :2]
+
+    def odom_at(self, stamp=None, plus=0.0):
+        """odom <- base_link as a 4x4, at a message's time when given (so points seen while the
+        robot turns are put where they were seen), else the latest."""
+        if stamp is not None:
+            try:
+                when = rclpy.time.Time.from_msg(stamp) + rclpy.duration.Duration(seconds=plus)
+                return tf_matrix(self.buf.lookup_transform(ODOM, BASE, when).transform)
+            except Exception:
+                self.nav_unsynced = getattr(self, 'nav_unsynced', 0) + 1
+        return self.tf(ODOM, BASE)
+
+    def nav_tick(self, dt):
+        """One step of navigation. The pose in the shop comes from the Localizer (odometry, kept
+        on the saved count grid by the lidar), not from SLAM's map, which bends as it grows."""
+        nav, loc = self.nav, self.loc
+        now = time.time()
+        ob = self.odom_at()
+        pose = lidar = depth = origin = cam = None
+        scan = self.get('scan', 0.5)
+        pts = rng = tl = obs = None
+        if scan is not None and ob is not None:
+            pts, rng = self.scan_points()
+            tl = self.tf(BASE, scan.header.frame_id)
+            obs = self.odom_at(scan.header.stamp, 0.5 * (scan.scan_time or 0.1))
+            if pts is None or len(pts) < 20 or tl is None or obs is None:
+                pts = None
+        prev = getattr(self, 'nav_prev', None)
+        yaw_o = math.atan2(ob[1, 0], ob[0, 0]) if ob is not None else 0.0
+        rate = abs(math.remainder(yaw_o - prev[1], 2 * math.pi)) / max(1e-3, now - prev[0]) if prev else 0.0
+        jumped = prev is not None and ob is not None and math.hypot(ob[0, 3] - prev[2], ob[1, 3] - prev[3]) > 0.4
+        self.nav_prev = (now, yaw_o, ob[0, 3] if ob is not None else 0.0, ob[1, 3] if ob is not None else 0.0)
+        if jumped:
+            loc.O = None                       # the drive node restarted: odometry began again
+        self.loc_n += 1
+        if pts is not None and scan is not getattr(self, 'loc_scan', None):
+            if loc.lost(now):
+                if nav.v == 0.0 and rate < 0.05 and self.loc_n % 10 == 0:
+                    loc.find(pts[:, :2], pose2d(obs))
+                    self.loc_scan = scan
+            elif rate < 0.6 and self.loc_n % 3 == 0:
+                loc.update(pts[:, :2], pose2d(obs), now)
+                self.loc_scan = scan
+        if ob is not None and not loc.lost(now):
+            def shop4(m):                      # odom 4x4 -> shop 4x4
+                c, s = math.cos(loc.O[2]), math.sin(loc.O[2])
+                return np.array([[c, -s, 0, loc.O[0]], [s, c, 0, loc.O[1]], [0, 0, 1, 0], [0, 0, 0, 1]]) @ m
+            S = shop4(ob)
+            pose = (S[0, 3], S[1, 3], math.atan2(S[1, 0], S[0, 0]))
+            # Turning: a pose a few ms out puts far points in the wrong place, so trust near ones only.
+            reach = 9.0 if rate < 0.35 else 1.2
+            if pts is not None:
+                near = pts[rng < reach]
+                Ss = shop4(obs)
+                lidar = (np.c_[near[:, :2], np.zeros(len(near)), np.ones(len(near))] @ Ss.T)[:, :2]
+                origin = (Ss @ tl)[:2, 3]
+            dm = self.get('depth', 0.6)
+            dp = self.depth_obstacles()
+            if dp is not None and dm is not None:
+                od = self.odom_at(dm.header.stamp)
+                if od is not None:
+                    Sd = shop4(od)
+                    dp = dp[np.hypot(dp[:, 0], dp[:, 1]) < min(reach, 2.0)]
+                    depth = (np.c_[dp, np.zeros(len(dp)), np.ones(len(dp))] @ Sd.T)[:, :2]
+                    c = self.camera()
+                    if rate < 0.35 and c is not None:
+                        C = Sd @ c[1]
+                        cam = (C[0, 3], C[1, 3], math.atan2(Sd[1, 0], Sd[0, 0]))
+        drive = self.drive[1] if now - self.drive[0] < 2.5 else None
+        nav.refresh_static()
+        cmd = nav.tick(now, pose, lidar, depth, drive, dt, origin, cam)
+        if cmd is not None:
+            m = Twist()
+            m.linear.x, m.linear.y, m.angular.z = float(cmd[0]), float(cmd[1]), float(cmd[2])
+            self.vel_pub.publish(m)
+
+    def fit_anchor(self, apply=True):
+        """Fit SLAM's map to the count grid (navigator.match_anchor). Sets the anchor, marked
+        'fitted', when the fit is good and clearly better than any other rotation."""
+        m = self.get('map')
+        if m is None or self.grid is None or getattr(self, 'resetting', False):
+            return None
+        gr = np.asarray(m.data, np.int8).reshape(m.info.height, m.info.width)
+        rr, cc = np.nonzero(gr >= 65)
+        pts = np.c_[m.info.origin.position.x + (cc + 0.5) * m.info.resolution,
+                    m.info.origin.position.y + (rr + 0.5) * m.info.resolution]
+        fit = match_anchor(self.grid, pts)
+        if fit is None:
+            self.match = {'ok': False, 'why': 'too little map yet (%d wall cells)' % len(pts)}
+            return self.match
+        fit['ok'] = bool(fit['score'] >= self.args.fit_score and fit['runner_up'] <= 0.85 * fit['score'])
+        fit['walls'] = len(pts)
+        self.match = fit
+        if fit['ok'] and apply:
+            self.grid.set_anchor({'x': fit['x'], 'y': fit['y'], 'rot': fit['rot'], 'fitted': True,
+                                  'score': fit['score'], 'slam': self.slam_instance()})
+        return fit
+
     def reset_map(self, why=''):
         """Throw the SLAM map away and start a new one (the robot was moved by hand). Restarts
         slam_toolbox; `map_epoch` in /api/state counts these so listeners can start afresh too."""
@@ -311,6 +516,9 @@ class Sensors:
         with self.lock:
             self.msg.pop('map', None)
         self.map_png = (None, b'')
+        self.resetting = True                                 # no fitting to the old map while SLAM restarts
+        if self.grid:
+            self.grid.save(); self.grid.clear_anchor()       # the anchor belonged to the old map
         self.node.get_logger().info(f'map reset {self.epoch}: {why}')
         subprocess.Popen(['sudo', '-n', 'systemctl', 'restart', self.args.slam_unit])
         # This node does not find the restarted slam_toolbox again (no /map, no map pose, seen
@@ -320,7 +528,9 @@ class Sensors:
 
     def state(self):
         self.level()
-        out = {'t': round(time.time(), 2), 'map_epoch': self.epoch, 'plan_t': round(self.plan[0], 2), 'chassis_tilt_deg': round(self.level_deg, 2),
+        gs = None if self.grid is None else {'anchored': self.grid.anchor is not None, 'scans': self.grid.stats['scans'],
+                                              'depth_frames': self.grid.stats['depth_frames']}
+        out = {'t': round(time.time(), 2), 'grid': gs, 'map_epoch': self.epoch, 'plan_t': round(self.plan[0], 2), 'chassis_tilt_deg': round(self.level_deg, 2),
                'age': {n: self.age(n) for n in ('color', 'depth', 'scan', 'map')}}
         for name, parent in (('pose_map', MAP), ('pose_odom', ODOM)):
             t = self.tf(parent, BASE)
@@ -364,6 +574,38 @@ def make_handler(sensors):
                     self.send(b'{}', 'application/json')
                 else:
                     self.send(b'too big', 'text/plain', 413)
+            elif self.path.split('?')[0] == '/api/grid/anchor' and sensors.grid:
+                n = int(self.headers.get('Content-Length', 0))
+                a_ = json.loads(self.rfile.read(n)) if 0 < n < 10000 else {}
+                if a_.get('clear'):
+                    sensors.grid.clear_anchor()
+                else:
+                    sensors.grid.set_anchor({'x': float(a_['x']), 'y': float(a_['y']), 'rot': float(a_['rot']),
+                                             'rms': a_.get('rms'), 'n': a_.get('n'), 'slam': sensors.slam_instance()})
+                self.send(json.dumps(sensors.grid.info()['anchor']).encode(), 'application/json')
+            elif self.path.split('?')[0] in ('/api/nav/goto', '/api/nav/tour', '/api/nav/stop', '/api/nav/fit') and sensors.nav:
+                n = int(self.headers.get('Content-Length', 0))
+                a_ = json.loads(self.rfile.read(n)) if 0 < n < 100000 else {}
+                what = self.path.split('?')[0].rsplit('/', 1)[1]
+                if what == 'stop':
+                    sensors.nav.stop('stopped from the page')
+                    sensors.vel_pub.publish(Twist())
+                elif what == 'goto':
+                    sensors.nav.goto(a_['points'] if 'points' in a_ else [(a_['x'], a_['y'])], loop=bool(a_.get('loop')))
+                elif what == 'tour':
+                    pts = a_.get('points') or sensors.nav.tour_points()
+                    if pts:
+                        sensors.nav.goto(pts, loop=bool(a_.get('loop', True)))
+                elif what == 'fit':               # 'Find myself': drop the place in the shop and fit a scan afresh
+                    sensors.nav.stop('finding myself')
+                    sensors.loc.O = None
+                self.send(json.dumps(sensors.nav.snapshot(time.time())).encode(), 'application/json')
+            elif self.path.split('?')[0] == '/api/grid/save' and sensors.grid:
+                sensors.grid.save()
+                self.send(b'{}', 'application/json')
+            elif self.path.split('?')[0] == '/api/grid/clear' and sensors.grid:
+                sensors.grid.clear(self.path.partition('what=')[2] or 'all')
+                self.send(b'{}', 'application/json')
             elif self.path.split('?')[0] == '/api/map/reset':
                 n = sensors.reset_map(self.path.partition('?')[2])
                 self.send(json.dumps({'map_epoch': n}).encode(), 'application/json')
@@ -384,6 +626,23 @@ def make_handler(sensors):
                 elif path == '/api/keyframe.zip':
                     z = sensors.keyframe()
                     self.send(z or b'not ready', 'application/zip' if z else 'text/plain', 200 if z else 503)
+                elif path == '/api/grid/info' and sensors.grid:
+                    self.send(json.dumps(sensors.grid.info()).encode(), 'application/json')
+                elif path == '/api/grid/lidar.npz' and sensors.grid:
+                    self.send(sensors.grid.lidar_npz(), 'application/octet-stream')
+                elif path == '/api/grid/depth.npz' and sensors.grid:
+                    self.send(sensors.grid.depth_npz(), 'application/octet-stream')
+                elif path == '/api/nav' and sensors.nav:
+                    out = sensors.nav.snapshot(time.time())
+                    out['anchor'] = sensors.grid.anchor
+                    out['fit'] = sensors.match
+                    out['loc'] = dict(sensors.loc.info, known=not sensors.loc.lost(time.time()), score=sensors.loc.score)
+                    out['unsynced'] = getattr(sensors, 'nav_unsynced', 0)
+                    self.send(json.dumps(out).encode(), 'application/json')
+                elif path == '/api/nav/base.png' and sensors.nav:
+                    self.send(sensors.nav.base_image(), 'image/png')
+                elif path == '/api/nav/tour' and sensors.nav:
+                    self.send(json.dumps(sensors.nav.tour_points()).encode(), 'application/json')
                 elif path == '/api/plan':
                     self.send(sensors.plan[1], 'application/json')
                 elif path == '/api/cloud.bin':
@@ -422,6 +681,11 @@ def main():
     ap.add_argument('--accel', default='/camera/gyro_accel/sample', help="the 3D camera's IMU (sensor_msgs/Imu)")
     ap.add_argument('--no-level', dest='level', action='store_false',
                     help='do not level point clouds with the accelerometer')
+    ap.add_argument('--grid-dir', default='/var/lib/golem_grid', help="where the count grids are kept ('' = no grids)")
+    ap.add_argument('--allowed', default='/var/lib/golem_grid/allowed.npz',
+                    help='where the robot may be: a mask on the 1 cm shop grid (pis/tools/grid_draw.py)')
+    ap.add_argument('--fit-score', type=float, default=1.0,
+                    help="accept a fit of SLAM's map to the count grid at or above this (2 = perfect)")
     ap.add_argument('--no-flip', dest='flip', action='store_false', help='camera is mounted upright')
     args = ap.parse_args()
 
@@ -429,6 +693,27 @@ def main():
     node = rclpy.create_node('golem_sensor_api')
     sensors = Sensors(node, args)
     threading.Thread(target=rclpy.spin, args=(node,), daemon=True).start()
+
+    def grid_loop():
+        while True:
+            try:
+                sensors.grid_tick()
+            except Exception as exc:
+                node.get_logger().warning(f'grid: {exc!r}', throttle_duration_sec=10.0)
+            time.sleep(0.09)
+    def nav_loop():
+        last, fit_t = time.time(), 0.0
+        while True:
+            t0 = time.time()
+            try:
+                sensors.nav_tick(min(0.3, t0 - last))
+            except Exception as exc:
+                node.get_logger().warning(f'nav: {exc!r}', throttle_duration_sec=5.0)
+            last = t0
+            time.sleep(max(0.0, 0.1 - (time.time() - t0)))
+    if sensors.grid:
+        threading.Thread(target=grid_loop, daemon=True).start()
+        threading.Thread(target=nav_loop, daemon=True).start()
     srv = ThreadingHTTPServer((args.host, args.port), make_handler(sensors))
     srv.daemon_threads = True
     node.get_logger().info(f'sensor API on http://{args.host}:{args.port}/api/state')

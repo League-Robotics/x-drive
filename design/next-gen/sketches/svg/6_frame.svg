@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="990" viewBox="0 0 1240 990">
+<rect width="1240" height="990" fill="white"/>
+<text x="24.0" y="34.0" font-size="20" fill="#1f2933" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif">Sketch 6: folded-plate frame (mock-up)</text>
+<text x="24.0" y="56.0" font-size="12" fill="#6b7785" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Top: cut across the robot at the centre axle, seen from the front. Bottom: the two flat blanks. Sizes in mm; guesses are listed.</text>
+<line x1="50.0" y1="450.0" x2="1164.0" y2="450.0" stroke="#6b7785" stroke-width="1.5"/>
+<rect x="447.0" y="235.4" width="150.0" height="124.0" rx="0" fill="#f1f8f3" fill-opacity="1" stroke="#1e7d45" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="617.0" y="235.4" width="150.0" height="124.0" rx="0" fill="#f1f8f3" fill-opacity="1" stroke="#1e7d45" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="607.0" y="258.0" font-size="11" fill="#1e7d45" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">packs (behind the cut)</text>
+<rect x="168.6" y="246.0" width="60.0" height="204.0" rx="6" fill="#8d99a6" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<rect x="234.6" y="322.0" width="16.0" height="52.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<rect x="252.6" y="322.0" width="16.0" height="52.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<line x1="138.0" y1="348.0" x2="279.2" y2="348.0" stroke="#1f2933" stroke-width="3"/>
+<rect x="140.3" y="332.0" width="12.0" height="32.0" rx="0" fill="white" fill-opacity="1" stroke="#b3261e" stroke-width="1.5"/>
+<rect x="264.9" y="332.0" width="12.0" height="32.0" rx="0" fill="white" fill-opacity="1" stroke="#b3261e" stroke-width="1.5"/>
+<rect x="150.0" y="229.4" width="4.6" height="152.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1"/>
+<rect x="274.6" y="234.0" width="4.6" height="160.0" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<rect x="274.6" y="234.0" width="40.0" height="4.6" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<circle cx="298.6" cy="231.7" r="4.0" fill="#b3261e" stroke="#b3261e" stroke-width="1.5"/>
+<rect x="279.2" y="300.0" width="8.0" height="88.0" rx="0" fill="#9aa5b1" fill-opacity="1" stroke="#9aa5b1" stroke-width="1"/>
+<rect x="287.2" y="310.5" width="233.0" height="75.0" rx="4" fill="white" fill-opacity="1" stroke="#6b7785" stroke-width="1.5"/>
+<text x="403.7" y="352.0" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">motor 5202</text>
+<rect x="985.4" y="246.0" width="60.0" height="204.0" rx="6" fill="#8d99a6" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<rect x="963.4" y="322.0" width="16.0" height="52.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<rect x="945.4" y="322.0" width="16.0" height="52.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<line x1="1076.0" y1="348.0" x2="934.8" y2="348.0" stroke="#1f2933" stroke-width="3"/>
+<rect x="1049.7" y="332.0" width="12.0" height="32.0" rx="0" fill="white" fill-opacity="1" stroke="#b3261e" stroke-width="1.5"/>
+<rect x="925.1" y="332.0" width="12.0" height="32.0" rx="0" fill="white" fill-opacity="1" stroke="#b3261e" stroke-width="1.5"/>
+<rect x="1059.4" y="229.4" width="4.6" height="152.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1"/>
+<rect x="934.8" y="234.0" width="4.6" height="160.0" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<rect x="899.4" y="234.0" width="40.0" height="4.6" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<circle cx="915.4" cy="231.7" r="4.0" fill="#b3261e" stroke="#b3261e" stroke-width="1.5"/>
+<rect x="926.8" y="300.0" width="8.0" height="88.0" rx="0" fill="#9aa5b1" fill-opacity="1" stroke="#9aa5b1" stroke-width="1"/>
+<rect x="693.8" y="310.5" width="233.0" height="75.0" rx="4" fill="white" fill-opacity="1" stroke="#6b7785" stroke-width="1.5"/>
+<text x="810.3" y="352.0" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">motor 5202</text>
+<rect x="150.0" y="229.4" width="914.0" height="4.6" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1"/>
+<rect x="274.6" y="389.4" width="664.8" height="4.6" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<rect x="327.0" y="149.4" width="560.0" height="80.0" rx="0" fill="none" fill-opacity="1" stroke="#1c64b0" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="607.0" y="193.4" font-size="11" fill="#1c64b0" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">10-inch rack, 280 wide (cut off)</text>
+<line x1="150.0" y1="105.4" x2="1064.0" y2="105.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="150.0" y1="100.4" x2="150.0" y2="110.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="1064.0" y1="100.4" x2="1064.0" y2="110.4" stroke="#6b7785" stroke-width="1"/>
+<text x="607.0" y="98.4" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">lid 457 outside (18 in)</text>
+<line x1="274.6" y1="482.0" x2="939.4" y2="482.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="274.6" y1="477.0" x2="274.6" y2="487.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="939.4" y1="477.0" x2="939.4" y2="487.0" stroke="#6b7785" stroke-width="1"/>
+<text x="607.0" y="498.0" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">tray floor 332</text>
+<line x1="154.6" y1="482.0" x2="274.6" y2="482.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="154.6" y1="477.0" x2="154.6" y2="487.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="274.6" y1="477.0" x2="274.6" y2="487.0" stroke="#6b7785" stroke-width="1"/>
+<text x="214.6" y="498.0" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">60</text>
+<line x1="106.0" y1="381.4" x2="106.0" y2="229.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="101.0" y1="381.4" x2="111.0" y2="381.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="101.0" y1="229.4" x2="111.0" y2="229.4" stroke="#6b7785" stroke-width="1"/>
+<text x="98.0" y="309.4" font-size="11" fill="#6b7785" text-anchor="end" font-weight="normal" font-family="Helvetica, Arial, sans-serif">lid flange 76</text>
+<line x1="106.0" y1="450.0" x2="106.0" y2="381.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="101.0" y1="450.0" x2="111.0" y2="450.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="101.0" y1="381.4" x2="111.0" y2="381.4" stroke="#6b7785" stroke-width="1"/>
+<text x="98.0" y="419.7" font-size="11" fill="#6b7785" text-anchor="end" font-weight="normal" font-family="Helvetica, Arial, sans-serif">34</text>
+<line x1="1108.0" y1="450.0" x2="1108.0" y2="229.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="1103.0" y1="450.0" x2="1113.0" y2="450.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="1103.0" y1="229.4" x2="1113.0" y2="229.4" stroke="#6b7785" stroke-width="1"/>
+<text x="1116.0" y="343.7" font-size="11" fill="#6b7785" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">deck top 110</text>
+<line x1="387.0" y1="450.0" x2="387.0" y2="394.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="382.0" y1="450.0" x2="392.0" y2="450.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="382.0" y1="394.0" x2="392.0" y2="394.0" stroke="#6b7785" stroke-width="1"/>
+<text x="379.0" y="426.0" font-size="11" fill="#6b7785" text-anchor="end" font-weight="normal" font-family="Helvetica, Arial, sans-serif">28</text>
+<line x1="607.0" y1="394.0" x2="607.0" y2="234.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="602.0" y1="394.0" x2="612.0" y2="394.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="602.0" y1="234.0" x2="612.0" y2="234.0" stroke="#6b7785" stroke-width="1"/>
+<text x="615.0" y="318.0" font-size="11" fill="#6b7785" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">tray wall 80</text>
+<text x="70.0" y="334.0" font-size="11" fill="#b3261e" text-anchor="end" font-weight="normal" font-family="Helvetica, Arial, sans-serif">bearing</text>
+<text x="70.0" y="350.0" font-size="11" fill="#b3261e" text-anchor="end" font-weight="normal" font-family="Helvetica, Arial, sans-serif">(red box)</text>
+<polygon points="181.9,590.0 373.9,590.0 373.9,621.9 405.8,621.9 405.8,813.9 373.9,813.9 373.9,845.8 181.9,845.8 181.9,813.9 150.0,813.9 150.0,621.9 181.9,621.9" fill="#eef2f6" stroke="#1f2933" stroke-width="2"/>
+<line x1="181.9" y1="621.9" x2="181.9" y2="813.9" stroke="#1f2933" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="181.9" y1="621.9" x2="373.9" y2="621.9" stroke="#1f2933" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="373.9" y1="621.9" x2="373.9" y2="813.9" stroke="#1f2933" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="181.9" y1="813.9" x2="373.9" y2="813.9" stroke="#1f2933" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="277.9" y="709.9" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">LID blank</text>
+<text x="277.9" y="724.3" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">610 x 610 (24 x 24 in)</text>
+<text x="277.9" y="738.6" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">76 squares cut from</text>
+<text x="277.9" y="753.0" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">the corners</text>
+<text x="277.9" y="863.8" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">four flanges fold down</text>
+<rect x="495.8" y="590.0" width="223.6" height="190.0" rx="0" fill="#f3eefa" fill-opacity="1" stroke="#6b3fa0" stroke-width="2"/>
+<line x1="504.2" y1="590.0" x2="504.2" y2="780.0" stroke="#6b3fa0" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="537.8" y1="590.0" x2="537.8" y2="780.0" stroke="#6b3fa0" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="677.4" y1="590.0" x2="677.4" y2="780.0" stroke="#6b3fa0" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="711.0" y1="590.0" x2="711.0" y2="780.0" stroke="#6b3fa0" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="607.6" y="677.0" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">TRAY blank</text>
+<text x="607.6" y="691.4" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">532 x 452</text>
+<text x="607.6" y="705.8" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">(21.0 x 17.8 in)</text>
+<text x="607.6" y="798.0" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">each side: wall 80 up, then lip 20 in</text>
+<text x="150.0" y="576.0" font-size="12" fill="#1f2933" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif">Flat blanks (dashed = fold lines), both from 24 in stock</text>
+<rect x="779.4" y="588.0" width="10.0" height="10.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<text x="797.4" y="598.0" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Lid (black): 24 in square, 3 in flanges folded</text>
+<text x="797.4" y="612.4" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">down on all four sides, corners welded. The</text>
+<text x="797.4" y="626.8" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">side flanges carry the outer wheel bearings.</text>
+<rect x="779.4" y="649.5" width="10.0" height="10.0" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1.5"/>
+<text x="797.4" y="659.5" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Tray (purple): floor 332 wide, walls folded up</text>
+<text x="797.4" y="673.9" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">80, then a 20 lip turned in and bolted to the</text>
+<text x="797.4" y="688.2" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">lid. Walls carry the motors and the inner</text>
+<text x="797.4" y="702.6" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">bearings. The lip is our addition.</text>
+<rect x="779.4" y="725.5" width="10.0" height="10.0" rx="0" fill="#b3261e" fill-opacity="1" stroke="#b3261e" stroke-width="1.5"/>
+<text x="797.4" y="735.5" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Each axle runs in two bearings, one in each</text>
+<text x="797.4" y="749.9" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">part. Those holes must line up: locate the</text>
+<text x="797.4" y="764.2" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">tray in the lid with tabs or pins, do not</text>
+<text x="797.4" y="778.6" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">rely on the folds.</text>
+<rect x="779.4" y="801.5" width="10.0" height="10.0" rx="0" fill="#6b7785" fill-opacity="1" stroke="#6b7785" stroke-width="1.5"/>
+<text x="797.4" y="811.5" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">The motor shaft is 24 long, so it does not</text>
+<text x="797.4" y="825.9" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">reach across the channel. It needs a coupler</text>
+<text x="797.4" y="840.2" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">to an axle that carries the wheel.</text>
+<rect x="779.4" y="863.0" width="10.0" height="10.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<text x="797.4" y="873.0" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Motor is 2 mm clear of the tray floor.</text>
+<text x="797.4" y="887.4" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Sheet drawn 2.3 thick (11 gauge).</text>
+</svg>

@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import explore_map as em
-from goto_playfield import step_toward
+step_toward = em.step_toward
 
 OUT = Path(__file__).resolve().parent.parent / 'slam' / 'capture'
 
@@ -29,19 +29,46 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--base', default='http://192.168.4.100')
     ap.add_argument('--name', default=time.strftime('%Y%m%d_%H%M'))
-    ap.add_argument('--spacing', type=float, default=0.8, help='stops this far apart, m')
+    ap.add_argument('--spacing', type=float, default=0.65, help='stops this far apart, m')
     ap.add_argument('--views', type=int, default=8, help='stills per stop, evenly round the circle')
-    ap.add_argument('--margin', type=float, default=0.06)
+    ap.add_argument('--margin', type=float, default=0.02)
     ap.add_argument('--gap', type=float, default=0.6, help='seconds between the two shots of a still')
-    ap.add_argument('--max-stops', type=int, default=40)
+    ap.add_argument('--max-stops', type=int, default=60)
+    ap.add_argument('--index-from', action='store_true', help='add to the stills already in this capture')
     a = ap.parse_args()
     out = OUT / a.name
     out.mkdir(parents=True, exist_ok=True)
     index = []
 
+    # Stops along the middle of every aisle: drivable cells that are as far from things as any
+    # neighbour (the ridge of the clearance map), connected to where the robot is, spaced out.
+    import numpy as np
+    from scipy import ndimage
     wd = em.World(a.base, set(), a.margin)
-    n = max(1, int(a.spacing / wd.res))
-    pts = [wd.xy(r, c) for r in range(n // 2, wd.h, n) for c in range(n // 2, wd.w, n) if wd.ok[r, c]]
+    lab, _ = ndimage.label(wd.ok)
+    r0, c0 = wd.cell(wd.pose[0], wd.pose[1])
+    reach = (lab == lab[r0, c0]) if lab[r0, c0] else wd.ok
+    ridge = reach & (wd.dist >= ndimage.maximum_filter(wd.dist, size=5) - 1e-6)
+    rr, cc = np.nonzero(ridge)
+    pts = []
+    for k in np.argsort(-wd.dist[rr, cc]):                       # widest places first, then fill in
+        x, y = wd.xy(rr[k], cc[k])
+        if all(math.hypot(x - p[0], y - p[1]) >= a.spacing for p in pts):
+            pts.append((x, y))
+    if a.index_from:
+        index = json.loads((out / 'index.json').read_text())
+        # Leave out stops near where stills were already taken (the robot's map pose is in each still).
+        import zipfile
+        been = []
+        for e in index[::4]:
+            try:
+                been.append(json.loads(zipfile.ZipFile(out / f'{e["n"]:04d}_a.zip').read('meta.json'))['pose_map'][:2])
+            except Exception:
+                pass
+        before = len(pts)
+        pts = [p for p in pts if all(math.hypot(p[0] - b[0], p[1] - b[1]) > 0.55 for b in been)]
+        print(f'{before - len(pts)} stops already photographed from; {len(pts)} new ones', flush=True)
+    em.save_map(a.base, wd, 'capture_' + a.name)
     order, cur = [], (wd.pose[0], wd.pose[1])
     while pts:
         nxt = min(pts, key=lambda p: math.hypot(p[0] - cur[0], p[1] - cur[1]))

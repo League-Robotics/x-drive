@@ -89,6 +89,50 @@ def backproject(f, step=2):
     return p[:, :3]
 
 
+def refine_yaw(frames, theta, max_deg=8.0):
+    """Turn each still about its own camera so that the flat face it sees most of runs along one of
+    the room's two directions. The robot's heading at each still is off by a few degrees (measured
+    2026-11-30: scatter of 4 degrees against the lidar map's walls), which shows as the same wall
+    found several times at slightly different angles. Returns how many stills were corrected."""
+    rng = np.random.default_rng(0)
+    fixed = 0
+    for f in frames:
+        p = backproject(f, step=3)
+        p = p[(p[:, 2] > 0.2) & (p[:, 2] < 1.3)]
+        if len(p) < 3000:
+            continue
+        xy = p[:, :2]
+        best = (0, None)
+        for _ in range(150):
+            i, j = rng.integers(0, len(xy), 2)
+            d = xy[j] - xy[i]
+            n = np.linalg.norm(d)
+            if n < 0.5:
+                continue
+            d /= n
+            c = int((np.abs((xy[:, 0] - xy[i, 0]) * -d[1] + (xy[:, 1] - xy[i, 1]) * d[0]) < 0.025).sum())
+            if c > best[0]:
+                best = (c, (xy[i], d))
+        if best[0] < 0.3 * len(xy):
+            continue                                              # no single clear face: leave it
+        p0, d = best[1]
+        q = xy[np.abs((xy[:, 0] - p0[0]) * -d[1] + (xy[:, 1] - p0[1]) * d[0]) < 0.025]
+        d = np.linalg.eigh(np.cov((q - q.mean(0)).T))[1][:, 1]
+        off = ((math.atan2(d[1], d[0]) - theta + math.pi / 4) % (math.pi / 2)) - math.pi / 4
+        if abs(math.degrees(off)) > max_deg or abs(math.degrees(off)) < 0.3:
+            continue
+        c, s = math.cos(-off), math.sin(-off)
+        cam = f['T'][:3, 3].copy()
+        R = np.eye(4); R[:2, :2] = [[c, -s], [s, c]]
+        A = np.eye(4); A[:3, 3] = -cam
+        B = np.eye(4); B[:3, 3] = cam
+        f['T'] = B @ R @ A @ f['T']
+        if 'Tinv' in f:
+            f['Tinv'] = np.linalg.inv(f['T'])
+        fixed += 1
+    return fixed
+
+
 def find_walls(pts, tol=0.03, min_cells=350, max_planes=24, seed=1):
     """Vertical planes as lines in the top view. Returns [(point on line, unit direction, inlier points)]."""
     rng = np.random.default_rng(seed)

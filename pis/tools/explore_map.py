@@ -36,8 +36,21 @@ from scipy import ndimage
 
 HERE = Path(__file__).resolve().parent
 MAPS = HERE.parent / 'slam' / 'maps'
-ROBOT_R = 0.31           # centre to the far corner of a wheel, m
+ROBOT_R = 0.24           # half the robot's width over the wheels, m. (Its corners reach 0.31 m, which
+                         # is what turning on the spot sweeps; planning with that plus a margin kept the
+                         # robot out of aisles it fits through. Eric, 2026-11-30: reduce the buffer.)
 FRONT = 0.25
+ALLOWED = HERE.parent / 'slam' / 'gridmap' / 'allowed.npz'   # where the robot may be, drawn by Eric on the
+                         # lidar grid (pis/tools/grid_draw.py): a mask on the 1 cm SHOP-frame grid.
+
+
+def load_allowed(path=ALLOWED):
+    """(mask [y, x], x0, y0, res) or None when nothing has been drawn."""
+    try:
+        z = np.load(path)
+        return z['allowed'].astype(bool), float(z['extent'][0]), float(z['extent'][2]), float(z['res'])
+    except (OSError, KeyError):
+        return None
 
 
 def get(url, binary=False, timeout=5):
@@ -85,9 +98,42 @@ class World:
             self.mark(obst, px + math.cos(th) * bx - math.sin(th) * by, py + math.sin(th) * bx + math.cos(th) * by)
         for x, y in extra:
             self.mark(obst, x, y)
+        self.allowed = self.allowed_on_map(base)
+        if self.allowed is not None:
+            # Outside the drawn area counts as a wall: the robot's body stays inside it, and nothing
+            # out there is a place to go or to explore.
+            obst |= ~self.allowed
+            self.free &= self.allowed
+            self.unknown &= self.allowed
         self.dist = ndimage.distance_transform_edt(~obst) * self.res        # m to the nearest obstacle
         self.blocked = self.dist < ROBOT_R + margin
         self.ok = self.free & ~self.blocked
+
+    def allowed_on_map(self, base, drawn=None, anchor=None):
+        """The drawn allowed area, looked up for every cell of this SLAM map, or None when there is
+        no drawing or the grids are not anchored to this map (then nothing is restricted)."""
+        drawn = drawn or load_allowed()
+        if drawn is None:
+            return None
+        if anchor is None:
+            try:
+                anchor = get(base + '/api/grid/info').get('anchor')
+            except (OSError, ValueError):
+                anchor = None
+        if not anchor:
+            print('allowed area NOT applied: the grids have no anchor for this SLAM map', flush=True)
+            return None
+        mask, x0, y0, res = drawn
+        rr, cc = np.mgrid[0:self.h, 0:self.w]
+        mx = self.ox + (cc + 0.5) * self.res
+        my = self.oy + (self.h - 1 - rr + 0.5) * self.res
+        c, s = math.cos(anchor['rot']), math.sin(anchor['rot'])
+        ix = np.floor((c * mx - s * my + anchor['x'] - x0) / res).astype(int)      # map -> shop, as gridmap.T()
+        iy = np.floor((s * mx + c * my + anchor['y'] - y0) / res).astype(int)
+        inside = (ix >= 0) & (ix < mask.shape[1]) & (iy >= 0) & (iy < mask.shape[0])
+        out = np.zeros((self.h, self.w), bool)
+        out[inside] = mask[iy[inside], ix[inside]]
+        return out
 
     def cell(self, x, y):
         return int(self.h - 1 - (y - self.oy) / self.res), int((x - self.ox) / self.res)
@@ -211,6 +257,34 @@ def save_map(base, world, name):
                                                     'h': world.h, 'pose': world.pose, 'saved': time.strftime('%F %T')}))
 
 
+def step_toward(base, goal, margin, step, v=0.2, w=0.7, note=''):
+    """One planned move toward goal (map x, y). Returns 'there', 'moved', 'blocked' or 'failed'."""
+    wd = World(base, set(), margin)
+    pose = wd.pose
+    if math.hypot(goal[0] - pose[0], goal[1] - pose[1]) < 0.15:
+        return 'there'
+    plan = wd.path(goal)
+    if not plan:
+        return 'blocked'
+    path, length = plan
+    publish(base, wd, set(), [], path, goal, [], note or f'{length:.1f} m to go')
+    here = (pose[0], pose[1])
+    aim = path[min(len(path) - 1, 2)]
+    for p in path:
+        if math.hypot(p[0] - here[0], p[1] - here[1]) > step:
+            break
+        if wd.clear_line(here, p) or math.hypot(p[0] - here[0], p[1] - here[1]) < 0.3:
+            aim = p
+    dist = math.hypot(aim[0] - here[0], aim[1] - here[1])
+    turn = math.degrees((math.atan2(aim[1] - here[1], aim[0] - here[0]) - pose[2] + math.pi) % (2 * math.pi) - math.pi)
+    if abs(turn) > 4:
+        r = xd(f'goto 0 0 {turn:.1f} --base --w {w} --timeout 25')
+        if r.get('result') != 'reached':
+            return 'failed'
+    r = xd(f'goto {dist:.2f} 0 0 --base --v {v} --timeout 25')
+    return 'moved' if r.get('result') == 'reached' else 'failed'
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--base', default='http://192.168.4.100')
@@ -218,7 +292,7 @@ def main():
     ap.add_argument('--step', type=float, default=0.6, help='longest single move, m')
     ap.add_argument('--v', type=float, default=0.2)
     ap.add_argument('--w', type=float, default=0.7)
-    ap.add_argument('--margin', type=float, default=0.06, help='kept between the robot and anything mapped, m')
+    ap.add_argument('--margin', type=float, default=0.02, help='kept between the robot and anything mapped, m')
     ap.add_argument('--min-frontier', type=float, default=0.35, help='ignore unexplored edges shorter than this, m')
     ap.add_argument('--dry-run', action='store_true', help='plan once, save a picture of the plan, do not move')
     ap.add_argument('--name', default='shop_' + time.strftime('%Y%m%d'), help='map file name in pis/slam/maps')

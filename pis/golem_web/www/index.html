@@ -26,6 +26,20 @@
   .view .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); text-align:center; padding:12px; }
   section.big { position:fixed; inset:12px; z-index:10; }
   section.big .view { flex:1; aspect-ratio:auto; cursor:zoom-out; }
+  nav { display:flex; gap:4px; padding:8px 16px 0; border-bottom:1px solid var(--line); align-items:flex-end; }
+  nav button.tab { background:none; border:1px solid transparent; border-bottom:none; color:var(--dim); font:inherit; padding:7px 16px; border-radius:6px 6px 0 0; cursor:pointer; }
+  nav button.tab.on { color:var(--text); background:var(--panel); border-color:var(--line); }
+  button.act { font:inherit; color:var(--text); background:#232a38; border:1px solid var(--line); border-radius:6px; padding:6px 14px; cursor:pointer; }
+  button.act:hover { background:#2c3546; }
+  button.stop { background:#7a2a24; border-color:#a03a32; font-weight:600; }
+  button.stop:hover { background:#93332b; }
+  #navwrap { padding:12px 16px 8px; display:flex; flex-direction:column; gap:8px; }
+  #navbar { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+  #navbar .grow { flex:1; }
+  #navview { position:relative; height:calc(100vh - 215px); min-height:380px; background:#0a0c10; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  #navview canvas { position:absolute; inset:0; width:100%; height:100%; }
+  #navview.drive canvas { cursor:crosshair; }
+  #navhelp { color:var(--dim); font-size:12px; }
   footer { color:var(--dim); font-size:12px; padding:0 16px 20px; }
 </style>
 </head>
@@ -40,7 +54,26 @@
   <div class="chip"><b>surface</b><span id="c-lift">–</span></div>
   <div class="chip"><b>sensors</b><span id="c-sens">–</span></div>
 </header>
-<main>
+<nav>
+  <button class="tab on" data-tab="drive">Drive</button>
+  <button class="tab" data-tab="routes">Routes</button>
+  <button class="tab" data-tab="cams">Cameras</button>
+</nav>
+<div id="navwrap">
+  <div id="navbar">
+    <button class="act stop" id="b-stop">Stop</button>
+    <button class="act" id="b-tour" style="display:none">Start the tour</button>
+    <button class="act" id="b-fit" title="Forget where I think I am and fit a lidar scan to the saved shop grid afresh">Find myself</button>
+    <div class="chip"><b>navigator</b><span id="n-state">–</span></div>
+    <div class="chip"><b>speed</b><span id="n-v">–</span></div>
+    <div class="chip"><b>room round robot</b><span id="n-clear">–</span></div>
+    <div class="chip"><b>seeing with</b><span id="n-sens">–</span></div>
+    <div class="chip"><b>place in shop</b><span id="n-anchor">–</span></div>
+  </div>
+  <div id="navview" class="drive"><canvas id="nav"></canvas></div>
+  <div id="navhelp"></div>
+</div>
+<main id="cams" style="display:none">
   <section><h2>Colour <small id="f-color"></small></h2><div class="view" data-frame="color"><img alt=""><div class="msg">waiting for frames…</div></div></section>
   <section><h2>Depth <small id="f-depth"></small></h2><div class="view" data-frame="depth"><img alt=""><div class="msg">waiting for frames…</div></div></section>
   <section><h2>Depth over colour <small id="f-overlay"></small></h2><div class="view" data-frame="overlay"><img alt=""><div class="msg">waiting for frames…</div></div></section>
@@ -55,13 +88,31 @@ const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const deg = r => r * 180 / Math.PI;
 
+// ── Tabs: Drive (click the map to send the robot there), Routes (the tour), Cameras ──
+let tab = 'drive';
+const HELP = {
+  drive: 'Click anywhere on the map and the robot plans a path there and follows it. Green line: the path (bright ahead, dim behind). Green cells: what the lidar sees now. Purple cells: things the depth camera sees standing on the floor. Red tint: outside the allowed area. Red cross: where the path is blocked. North is up; the grid is 1 m.',
+  routes: 'The tour: stops along the middle of every aisle, in the order they are visited (numbered, joined by the dashed line). Start the tour and the robot goes round them, and round again, until Stop. The solid green line is the path it is following now.',
+};
+function setTab(t) {
+  tab = t;
+  for (const b of document.querySelectorAll('nav button.tab')) b.classList.toggle('on', b.dataset.tab === t);
+  $('cams').style.display = t === 'cams' ? '' : 'none';
+  $('navwrap').style.display = t === 'cams' ? 'none' : '';
+  $('navview').classList.toggle('drive', t === 'drive');
+  $('b-tour').style.display = t === 'routes' ? '' : 'none';
+  $('navhelp').textContent = HELP[t] || '';
+  if (t === 'routes') fetch('/api/nav/tour', {cache: 'no-store'}).then(r => r.json()).then(p => { tour = p; }).catch(() => {});
+  drawNav();
+}
+
 // ── Camera panels: fetch a JPEG, show it, fetch the next ─────────────
 for (const view of document.querySelectorAll('.view[data-frame]')) {
   const name = view.dataset.frame, img = view.querySelector('img'), msg = view.querySelector('.msg'), fps = $('f-' + name);
   let shown = 0, t0 = performance.now();
   (async function loop() {
     for (;;) {
-      if (document.hidden) { await sleep(500); continue; }
+      if (document.hidden || tab !== 'cams') { await sleep(500); continue; }
       const start = performance.now();
       try {
         const r = await fetch(`/api/frame/${name}.jpg`, {cache: 'no-store'});
@@ -192,6 +243,10 @@ function drawMap() {
     g.fillStyle = '#4cc38a';
     for (const [bx, by] of state.scan) g.fillRect(X(px + co * bx - si * by) - k, Y(py + si * bx + co * by) - k, 2 * k, 2 * k);
   }
+  drawRobot(g, X, Y, pose);
+}
+function drawRobot(g, X, Y, pose) {
+  const [px, py, th] = pose, co = Math.cos(th), si = Math.sin(th), k = devicePixelRatio || 1;
   // The robot to scale, from ROBOT (base_link metres: x forward, y left).
   const P = ([bx, by]) => [X(px + co * bx - si * by), Y(py + si * bx + co * by)];
   const poly = (pts, fill, stroke, dash) => {
@@ -221,6 +276,80 @@ function drawMap() {
   g.beginPath(); g.moveTo(f[0], f[1]); g.lineTo(l[0], l[1]); g.lineTo(r[0], r[1]); g.closePath(); g.fill();
   g.beginPath(); g.arc(o[0], o[1], 3 * k, 0, 7); g.fill();                                       // lidar, centre of rotation
 }
+
+// ── Navigation map: the shop frame, what the navigator sees and plans ──
+let nav = null, navBase = null, navBaseT = 0, tour = null, navXf = null;
+async function post(url, body) {
+  try { const r = await fetch(url, {method: 'POST', body: JSON.stringify(body || {})}); return await r.json(); } catch (e) { return null; }
+}
+function drawNav() {
+  const c = $('nav'), g = fit(c), k = devicePixelRatio || 1;
+  g.fillStyle = '#0a0c10'; g.fillRect(0, 0, c.width, c.height);
+  if (!nav) { g.fillStyle = '#8b93a5'; g.font = 14 * k + 'px system-ui'; g.fillText('navigator not answering', 20 * k, 30 * k); return; }
+  const [x0, x1, y0, y1] = nav.extent;
+  const s = Math.min(c.width / (x1 - x0), c.height / (y1 - y0)) * 0.98;
+  const ox = (c.width - (x1 - x0) * s) / 2, oy = (c.height - (y1 - y0) * s) / 2;
+  const X = x => ox + (x - x0) * s, Y = y => oy + (y1 - y) * s;
+  navXf = {x: u => x0 + (u - ox) / s, y: v => y1 - (v - oy) / s};
+  if (navBase) { g.imageSmoothingEnabled = false; g.drawImage(navBase, X(x0), Y(y1), (x1 - x0) * s, (y1 - y0) * s); }
+  g.strokeStyle = 'rgba(110,168,254,.28)'; g.lineWidth = 1; g.beginPath();
+  for (let x = Math.ceil(x0); x <= x1; x++) { g.moveTo(X(x), Y(y0)); g.lineTo(X(x), Y(y1)); }
+  for (let y = Math.ceil(y0); y <= y1; y++) { g.moveTo(X(x0), Y(y)); g.lineTo(X(x1), Y(y)); }
+  g.stroke();
+  const cell = 0.05 * s;
+  g.fillStyle = 'rgba(160,90,220,.85)'; for (const [x, y] of nav.depth || []) g.fillRect(X(x) - cell / 2, Y(y) - cell / 2, cell, cell);
+  g.fillStyle = 'rgba(40,190,120,.9)'; for (const [x, y] of nav.lidar || []) g.fillRect(X(x) - cell / 2, Y(y) - cell / 2, cell, cell);
+  const ring = (x, y, r, col, w) => { g.strokeStyle = col; g.lineWidth = w * k; g.beginPath(); g.arc(X(x), Y(y), r * k, 0, 7); g.stroke(); };
+  if (tab === 'routes' && tour && tour.length) {
+    g.strokeStyle = 'rgba(229,180,84,.8)'; g.lineWidth = 1.5 * k; g.setLineDash([6 * k, 5 * k]); g.beginPath();
+    tour.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.stroke(); g.setLineDash([]);
+    g.font = 600 * 1 + ' ' + 12 * k + 'px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    tour.forEach(([x, y], i) => { g.fillStyle = '#e5b454'; g.beginPath(); g.arc(X(x), Y(y), 9 * k, 0, 7); g.fill(); g.fillStyle = '#0a0c10'; g.fillText(i + 1, X(x), Y(y)); });
+  }
+  if (nav.path && nav.path.length) {
+    const line = (a, b, col) => { g.strokeStyle = col; g.lineWidth = 4 * k; g.lineJoin = g.lineCap = 'round'; g.beginPath();
+      for (let i = a; i < b; i++) { const [x, y] = nav.path[i]; i > a ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)); } g.stroke(); };
+    line(0, Math.min(nav.path.length, nav.at + 1), 'rgba(27,175,122,.35)');
+    line(Math.max(0, nav.at), nav.path.length, '#1baf7a');
+  }
+  for (const [x, y] of nav.queue || []) ring(x, y, 5, 'rgba(27,175,122,.6)', 2);
+  if (nav.goal) { ring(nav.goal[0], nav.goal[1], 9, '#1baf7a', 3); ring(nav.goal[0], nav.goal[1], 2, '#1baf7a', 3); }
+  if (nav.block) { const u = X(nav.block[0]), v = Y(nav.block[1]), r = 8 * k; g.strokeStyle = '#ff5a4d'; g.lineWidth = 3 * k;
+    g.beginPath(); g.moveTo(u - r, v - r); g.lineTo(u + r, v + r); g.moveTo(u + r, v - r); g.lineTo(u - r, v + r); g.stroke(); }
+  if (nav.pose) drawRobot(g, X, Y, nav.pose);
+  else { g.fillStyle = '#e5b454'; g.font = 15 * k + 'px system-ui'; g.textAlign = 'left'; g.fillText('The robot does not know where it is in the shop yet: it is fitting a lidar scan to the saved grid.', 20 * k, 30 * k); }
+}
+async function pollNav() {
+  for (;;) {
+    if (!document.hidden && tab !== 'cams') {
+      try {
+        nav = await (await fetch('/api/nav', {cache: 'no-store'})).json();
+        const bad = /blocked|failed|waiting/.test(nav.state);
+        setChip('n-state', nav.state + (nav.note ? ' · ' + nav.note : ''), bad ? 'warn' : nav.state === 'driving' ? 'ok' : '');
+        setChip('n-v', nav.v.toFixed(2) + ' m/s');
+        setChip('n-clear', nav.clearance === null ? '–' : nav.clearance.toFixed(2) + ' m', nav.clearance !== null && nav.clearance < nav.robot_r ? 'warn' : '');
+        const sn = nav.sensors, both = sn.lidar && sn.depth;
+        setChip('n-sens', both ? 'lidar + depth' : sn.lidar ? 'lidar only' : sn.depth ? 'depth only' : 'nothing', both ? 'ok' : sn.lidar || sn.depth ? 'warn' : 'bad');
+        const L = nav.loc || {};
+        setChip('n-anchor', L.known ? 'known (lidar on the saved grid, fit ' + (L.score || 0).toFixed(2) + ')' : 'lost: looking for myself' + (L.score ? ' (best fit ' + L.score + ')' : ''), L.known ? (L.score < 0.6 ? 'warn' : 'ok') : 'bad');
+        if (!navBase || Date.now() - navBaseT > 60000) { navBaseT = Date.now(); const im = new Image(); im.onload = () => { navBase = im; }; im.src = '/api/nav/base.png?t=' + navBaseT; }
+      } catch (e) { nav = null; setChip('n-state', 'not answering', 'bad'); }
+      drawNav();
+    }
+    await sleep(200);
+  }
+}
+$('nav').addEventListener('click', async e => {
+  if (tab !== 'drive' || !navXf) return;
+  const r = $('nav').getBoundingClientRect(), k = devicePixelRatio || 1;
+  const x = navXf.x((e.clientX - r.left) * k), y = navXf.y((e.clientY - r.top) * k);
+  await post('/api/nav/goto', {x, y});
+});
+$('b-stop').addEventListener('click', () => post('/api/nav/stop'));
+$('b-tour').addEventListener('click', () => post('/api/nav/tour', {loop: true}));
+$('b-fit').addEventListener('click', () => post('/api/nav/fit'));
+for (const b of document.querySelectorAll('nav button.tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
+addEventListener('resize', drawNav);
 
 // ── Point cloud: base_link x forward, y left, z up ───────────────────
 const cam = {yaw: 0, pitch: 0.45, dist: 3.2, target: [1.0, 0, 0.3]};
@@ -259,7 +388,7 @@ function drawCloud() {
 }
 async function pollCloud() {
   for (;;) {
-    if (!document.hidden) {
+    if (!document.hidden && tab === 'cams') {
       try {
         const r = await fetch('/api/cloud.bin', {cache: 'no-store'});
         if (r.ok) cloudPts = new Float32Array(await r.arrayBuffer());
@@ -282,7 +411,7 @@ async function pollCloud() {
   c.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(0.5, Math.min(12, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))); drawCloud(); }, {passive: false});
 }
 addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('section.big').forEach(s => s.classList.remove('big')); });
-pollDrive(); pollState(); pollCloud();
+setTab('drive'); pollDrive(); pollState(); pollCloud(); pollNav();
 </script>
 </body>
 </html>

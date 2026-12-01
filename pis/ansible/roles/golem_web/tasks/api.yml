@@ -12,12 +12,23 @@
     state: directory
     mode: "0755"
 
-- name: sensor_api.py
+- name: sensor_api.py and its grid module
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../../golem_web/sensor_api.py"
-    dest: "{{ golem_web_dir }}/sensor_api.py"
+    src: "{{ playbook_dir }}/../../golem_web/{{ item }}"
+    dest: "{{ golem_web_dir }}/{{ item }}"
     mode: "0644"
+  loop:
+    - sensor_api.py
+    - gridmap.py
+    - navigator.py
   notify: Restart golem-sensor-api
+
+- name: Where the count grids are kept (they build up across sessions)
+  ansible.builtin.file:
+    path: /var/lib/golem_grid
+    state: directory
+    owner: "{{ golem_web_user }}"
+    mode: "0755"
 
 - name: golem-sensor-api.service
   ansible.builtin.template:

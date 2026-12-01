@@ -227,6 +227,22 @@ node (the 3d-camera app cannot: it opens the devices itself).
 | `/drive/status.json` | thor: the file `xdrive_base` writes twice a second (`--status-file`), served by a small nginx on 10.77.0.156:8082 |
 | `/api/...` | vidar, `golem-sensor-api.service` (`pis/golem_web/sensor_api.py`, port 8081) |
 
+**Navigation** (2026-12-01): `pis/golem_web/navigator.py` runs inside the sensor API on vidar,
+10 times a second, in the shop frame (see `gridmap.py`). It plans on a 5 cm grid made of the area
+drawn as allowed (`/var/lib/golem_grid/allowed.npz`, from `pis/tools/grid_draw.py import`, copied
+to vidar by hand), the lidar count grid's solid cells, and what the lidar and the depth camera see
+now; rounds the path's corners; follows it by pure pursuit, publishing `/cmd_vel_direct`; and
+checks the 2 m of path ahead every tick, planning again or stopping when something is in the way.
+Its pose in the shop does not come from SLAM (whose map bent within minutes and put walls across
+the aisles): `Localizer` keeps an odometry -> shop transform, nudged three times a second so the
+lidar scan lies on the count grid's solid cells, and finds it from scratch by fitting one scan to
+the whole grid. When the wheels lose grip (no progress for 2.5 s) it travels turned 35 degrees to
+one side, then the other, then 70; a brief 'in hand' from the lift detector (bumps set it off) is
+waited out for 8 s before the goal is dropped. The page's Drive tab sends a clicked point to `POST /api/nav/goto {x, y}`; the
+Routes tab runs `POST /api/nav/tour`; `POST /api/nav/stop`; `GET /api/nav` is the state the page
+draws. Tools: `pis/tools/nav_run.py` (run and chart), `pis/tools/nav_snap.py` (picture of what
+the navigator sees). The drive node's own lidar guard is now 0.33/0.50 m (role `xdrive_base`).
+
 Deploy: `./pis/play.sh playbooks/golem_web.yml` (role `golem_web`;
 `golem_web_front` and `golem_ip4` in heimdall's host_vars, `golem_web_status`
 in thor's, `golem_web_api` in vidar's). The drive status goes through a file, not a ROS topic, because

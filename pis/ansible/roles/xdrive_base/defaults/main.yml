@@ -17,7 +17,10 @@ xdrive_base_cmd_flip_yaw: true
 xdrive_base_status_file: /run/xdrive_base/status.json
 # Called (POST) when the robot was lifted and put down somewhere else: the map owner clears its map.
 xdrive_base_lift_hook: ""
-xdrive_base_extra_args: ""
+# The lidar guard is the last line now: the navigator on vidar (pis/golem_web/navigator.py) plans
+# round things. At the node's own 0.50/0.90 m the guard held the robot to a third of its speed down
+# the middle of an 0.8 m aisle (2026-12-01).
+xdrive_base_extra_args: "--guard-stop 0.33 --guard-slow 0.50"
 # Hub wheel loop with feed-forward, P,I,D,F (hub firmware 1.8+); "" for the legacy PID.
 # F from pis/tools/wheel_sysid.py on the floor (2026-11-30). REV's recipe P and I (1.22, 0.122) were too
 # soft to drive on; P 20 with I 1 tracks, and overshoots 1.6x for under 0.5 s when a held wheel is let go.

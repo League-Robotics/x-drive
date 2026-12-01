@@ -18,8 +18,11 @@ OUT = Path(__file__).resolve().parent.parent / "sketches"
 
 # All in mm. GUESS = our round number; LISTING = retail listing, unchecked.
 SIZES = dict(
-    base_len=350, base_wid=280, base_top=120, base_bottom=25,   # GUESS
-    wheel_d=96, wheel_w=30, corner_in=42,                       # GUESS (wheel centre in from each side)
+    base_len=457, base_wid=457,                                 # FTC R101: 18 in cube (457.2)
+    base_top=120, base_bottom=25,                               # GUESS
+    wheel_d=96, wheel_w=30,                                     # GUESS
+    corner_in=48,                                               # wheel centre in from each side: a 96 x 30
+                                                                # wheel at 45 deg then just touches the envelope
     motor=(80, 36),                                             # GUESS (length, diameter)
     rack_w=280, rack_d=200, rack_h=274,                         # LISTING (RackMate T0)
     unit=44.45, units=4,
@@ -179,8 +182,8 @@ def side():
     k, x0, y0 = 1.3, 250, 690
     X = lambda mm: x0 + k * mm
     Y = lambda mm: y0 - k * mm
-    s = Svg(1080, 760, "Sketch 2: side view (v4)", "Front is to the left. X-drive: the wheels sit at 45 degrees, so they "
-            "look narrow from the side. Sizes are round guesses; nothing is measured.")
+    s = Svg(1240, 760, "Sketch 2: side view (v5)", "Front is to the left. Wheels out at the corners of the FTC starting "
+            "size, an 18 in (457) cube. Other sizes are round guesses; nothing is measured.")
     L, top, rh = z["base_len"], z["base_top"], z["rack_h"]
     s.line(X(-90), Y(0), X(L + 90), Y(0), stroke=SOFT)
     s.rect(X(0), Y(top), k * L, k * (top - z["base_bottom"]), rx=4)
@@ -235,34 +238,36 @@ def side():
     vdim(-60, zt, total, f"lidar {total - zt:.0f}")
     vdim(-130, 0, total, f"about {round(total, -1):.0f}\n(18 in = 457)")
     s.line(X(0), Y(-40), X(L), Y(-40), stroke=SOFT, sw=1)
-    s.text(X(L / 2), Y(-40) + 15, f"about {L} long", size=11, fill=SOFT, anchor="middle")
+    s.text(X(L / 2), Y(-40) + 15, f"{L} long (18 in)", size=11, fill=SOFT, anchor="middle")
     s.save("2_side")
 
 
 def top():
     z = SIZES
-    k, x0, y0 = 1.7, 90, 130
+    k, x0, y0 = 1.25, 90, 130
     X = lambda mm: x0 + k * mm
     Y = lambda mm: y0 + k * mm
     P = lambda pts: [(X(a), Y(b)) for a, b in pts]
     L, W, c = z["base_len"], z["base_wid"], z["corner_in"]
-    s = Svg(1210, 760, "Sketch 3: base from above (v4, X-drive)", "Front is to the left. Seen with the top deck off. "
-            "Sizes are round guesses; nothing is measured.")
+    s = Svg(1210, 830, "Sketch 3: base from above (v5, X-drive)", "Front is to the left, top deck off. Wheels out at the "
+            "corners of the FTC starting size, 18 x 18 in (457 square). Other sizes are guesses.")
     s.rect(X(0), Y(0), k * L, k * W, fill="none", stroke=SOFT, sw=1, dash="3 4")
-    chev = [(30, 5), (140, 115), (140, 165), (30, 275), (30, 225), (90, 165), (90, 115), (30, 55)]
+    xi, xa = 120, 170          # V frame: inner and outer face of its cross-bar
+    chev = [(30, 5), (xa, xa - 25), (xa, W - xa + 25), (30, W - 5), (30, W - 55), (xi, W - xi - 25), (xi, xi + 25), (30, 55)]
+    s.text(X(L), Y(-8), "FTC envelope, 457 square", size=11, fill=SOFT, anchor="end")
     # fixed frame: rear arms, spine, battery pods
     s.poly(P([(L - a, b) for a, b in chev]))
     pl, pw, ph = z["pack"]
     px = L / 2 - pw / 2
     for yy in (0, W - pl - 4):
         s.rect(X(px - 4), Y(yy), k * (pw + 8), k * (pl + 4))
-    s.rect(X(140), Y(118), k * (L - 280), k * 44, stroke="none")
+    s.rect(X(xa), Y(W / 2 - 30), k * (L - 2 * xa), k * 60, stroke="none")
     # rocking frame: front arms
     s.poly(P(chev), fill="#fdeeee", stroke=RED)
-    s.circle(X(140), Y(W / 2), 7, fill=RED, stroke=RED)
+    s.circle(X(xa), Y(W / 2), 7, fill=RED, stroke=RED)
     s.line(X(-30), Y(W / 2), X(L + 30), Y(W / 2), stroke=SOFT, sw=1, dash="14 4 3 4")
-    for yy in (81, W - 93):
-        s.rect(X(px - 16), Y(yy), k * 12, k * 12, fill=INK)
+    for yy in (xa - 22, W - xa + 10):
+        s.rect(X(xa), Y(yy), k * 12, k * 12, fill=INK)
     # wheels and motors
     ml, md = z["motor"]
     for wx, sx in ((c, 1), (L - c, -1)):
@@ -280,25 +285,26 @@ def top():
         ya, yb = (Y(-4), Y(-30)) if i == 0 else (Y(W + 4), Y(W + 30))
         s.line(X(px + pw / 2), ya, X(px + pw / 2), yb, stroke=GREEN, arrow=True)
     # rear electronics bay
-    s.poly(P([(L - 46, 108), (L - 3, 94), (L - 3, 186), (L - 46, 172)]), fill="white", stroke=SOFT, dash="5 3")
-    s.text(X(L - 24), Y(W / 2 - 12), "12 V\nconv.,\nfuses", size=11, fill=SOFT, anchor="middle")
+    s.poly(P([(L - 115, 160), (L - 40, 105), (L - 40, W - 105), (L - 115, W - 160)]), fill="white", stroke=SOFT, dash="5 3")
+    s.text(X(L - 78), Y(W / 2 - 26), "controllers,\nconverters,\nfuses, micro,\nbase Pi", size=11, fill=SOFT, anchor="middle")
     # tower connectors
     s.rect(X(L / 2 - 8), Y(W / 2 - 20), k * 16, k * 12, fill="#e8f1fb", stroke=BLUE)
     s.rect(X(L / 2 - 8), Y(W / 2 + 8), k * 16, k * 12, fill="#e8f1fb", stroke=BLUE)
     # rack footprint
     rx0 = (L - z["rack_d"]) / 2
-    s.rect(X(rx0), Y(0), k * z["rack_d"], k * z["rack_w"], fill="none", stroke=BLUE, sw=2, dash="10 4")
+    ry0 = (W - z["rack_w"]) / 2
+    s.rect(X(rx0), Y(ry0), k * z["rack_d"], k * z["rack_w"], fill="none", stroke=BLUE, sw=2, dash="10 4")
     for bx in (rx0 + 10, rx0 + z["rack_d"] - 10):
-        for by in (10, W - 10):
+        for by in (ry0 + 10, W - ry0 - 10):
             s.circle(X(bx), Y(by), 5, fill="white", stroke=BLUE, sw=2)
 
     cx = X(L) + 75
     notes = [
         (RED, "Rocking frame: both front wheels and their\nmotors on one V-shaped frame, on a pin (red\ndot) along the centre line. Three-point\nsupport, so all four wheels stay loaded.\nMotor cables need a little slack here."),
         (INK, "Rubber bumpers on the fixed frame, about\n6 mm of travel at the wheel."),
-        (GREEN, "One pack each side, end on: it slides in\ntoward the centre, upside down, onto a\nmount on the base floor. Latch outside.\nThis only fits between the motors because\nthe base is now 350 long and the motors\nare guessed at 80 long. A switch in each\nbay drops motor-enable."),
+        (GREEN, "One pack each side, end on: it slides in\ntoward the centre, upside down, onto a\nmount on the base floor. Latch outside.\nThere is now room to spare beside the\nmotors, even if they are 110 long. A\nswitch in each bay drops motor-enable."),
         (BLUE, "Dashed: rack footprint, 280 x 200, centred.\nCircles: tower bolts (positions not chosen).\nSmall boxes: 12 V and Ethernet connectors up\nthrough the deck."),
-        (SOFT, "White boxes: motors (size guessed). They\nfill the floor of the base. The only free\nfloor is the small bay at the back, so the\nmotor controllers, the micro and the base\nPi go on a tray above the motors, under\nthe deck (not drawn)."),
+        (SOFT, "White boxes: motors (80 long, a guess).\nDashed bay at the back: floor space for\nthe controllers, converters, micro and\nbase Pi. No tray above the motors is\nneeded now. The space inside the front\nV is also free."),
     ]
     yy = Y(0) + 8
     for col, t in notes:
@@ -309,7 +315,7 @@ def top():
     s.text(X(L - c), Y(W) + 26, "fixed pair", size=11, anchor="middle")
     s.text(X(36), Y(W) + 66, "FRONT", size=12, fill=SOFT, weight="bold")
     s.line(X(30), Y(W) + 62, X(-15), Y(W) + 62, stroke=SOFT, arrow=True)
-    s.text(X(L / 2), Y(W) + 66, f"about {L} long x {W} wide", size=11, fill=SOFT, anchor="middle")
+    s.text(X(L / 2), Y(W) + 66, f"{L} x {W} (18 x 18 in)", size=11, fill=SOFT, anchor="middle")
     s.save("3_base_top")
 
 
@@ -362,8 +368,251 @@ def pinwheel():
     s.save("4_pinwheel")
 
 
+# Six-wheel base in folded plate (2026-11-30). MEASURED = Eric's rough measurement; SPEC = goBILDA spec sheet.
+SIX = dict(
+    L=457, W=457,                    # lid outside, FTC R101
+    t=2.3,                           # 11 gauge aluminium, 0.0907 in (from memory, unchecked)
+    fold=76,                         # Eric: 3 in folds, from 24 in pieces (3 + 18 + 3)
+    wheel_d=102, wheel_w=30,         # MEASURED diameter (101 to 103); width GUESS
+    ex=56,                           # end axles in from the ends
+    drop=3,                          # GUESS: centre wheels lower by this
+    chan=60,                         # GUESS: wheel channel, lid flange to tray wall
+    clear=28,                        # GUESS: ground clearance under the tray
+    deck=108,                        # underside of the lid: 3 above the end wheels
+    lip=20,                          # GUESS (ours): tray wall turned in at the top, bolted to the lid
+    motor=(116.5, 37.5), shaft=24,   # SPEC 5202-0002-0019: body length, diameter, shaft length
+    doubler=4,                       # GUESS: thicker plate behind the motor face
+    rack=(280, 200),                 # LISTING: 10-inch rack, width and depth
+)
+LID, TRAY, TRAYFILL, OMNI, OFILL, TFILL = INK, "#6b3fa0", "#f3eefa", "#b26a00", "#fbe9d0", "#8d99a6"
+
+
+def six_wheel():
+    """Six wheels, traction centre, omni corners: from above and from the side (v2)."""
+    z, pk = SIX, SIZES["pack"]
+    k, x0, y0 = 1.25, 90, 150
+    X = lambda mm: x0 + k * mm
+    Y = lambda mm: y0 + k * mm
+    L, W, t, wd, ww, ex = z["L"], z["W"], z["t"], z["wheel_d"], z["wheel_w"], z["ex"]
+    ml, md = z["motor"]
+    wy = t + 7 + ww / 2                       # wheel centre in from the side
+    yi = t + z["chan"]                        # outer face of the tray wall
+    shown = 6                                 # centre drop as drawn in the side view
+    s = Svg(1210, 1080, "Sketch 5: six-wheel base, omni corners (v2)", "Front is to the left. Top: from above, lid "
+            "shown as an outline. Bottom: from the side. 457 square. Guesses are listed in the notes.")
+    s.rect(X(0), Y(0), k * L, k * W, fill=FILL, stroke=LID, sw=2.5)
+    s.rect(X(t), Y(yi), k * (L - 2 * t), k * (W - 2 * yi), fill=TRAYFILL, stroke=TRAY, sw=2.5)
+    xs = (ex, L / 2, L - ex)
+    for side_y, inn in ((wy, 1), (W - wy, -1)):
+        b1 = side_y + inn * (ww / 2 + 7)      # front loop
+        b2 = b1 + inn * 9                     # rear loop
+        s.line(X(ex), Y(b1), X(L / 2), Y(b1), sw=4)
+        s.line(X(L / 2), Y(b2), X(L - ex), Y(b2), sw=4)
+        for wx, by in ((ex, b1), (L / 2, b1), (L / 2, b2), (L - ex, b2)):
+            s.rect(X(wx - 9), Y(by - 4), k * 18, k * 8, fill=INK)
+        for i, wx in enumerate(xs):
+            omni = i != 1
+            s.rect(X(wx - wd / 2), Y(side_y - ww / 2), k * wd, k * ww, rx=6,
+                   fill=OFILL if omni else TFILL, stroke=OMNI if omni else INK)
+            if omni:
+                for r_ in (-32, 0, 32):
+                    s.rect(X(wx + r_ - 10), Y(side_y - 6), k * 20, k * 12, rx=5, fill="white", stroke=OMNI, sw=1)
+        m0 = yi + t + z["doubler"] if inn == 1 else W - yi - t - z["doubler"]
+        s.rect(X(L / 2 - md / 2), Y(min(m0, m0 + inn * ml)), k * md, k * ml, fill="white", stroke=SOFT, rx=4)
+        s.text(X(L / 2 - md / 2 - 5), Y(m0 + inn * 60) + 4, "motor", size=10, fill=SOFT, anchor="end")
+    for wx in (ex, L - ex):
+        for a_, b_ in ((-20, -6), (-20, -34)):
+            s.line(X(wx), Y(a_), X(wx), Y(b_), stroke=OMNI, sw=2, arrow=True)
+    for wx, lab, col in ((ex, "omni", OMNI), (L / 2, "traction", INK), (L - ex, "omni", OMNI)):
+        s.text(X(wx), Y(-44), lab, size=12, fill=col, anchor="middle", weight="bold")
+    s.circle(X(L / 2), Y(W / 2), 6, fill=RED, stroke=RED)
+    # packs under the rear rack, and the hole in the lid above them
+    pl, pw, ph = pk
+    px = 270
+    s.rect(X(px - 8), Y(W / 2 - pw - 14), k * (pl + 56), k * (2 * pw + 28), fill="white", stroke=GREEN, dash="6 4")
+    for i, py in enumerate((W / 2 - pw - 5, W / 2 + 5)):
+        s.rect(X(px), Y(py), k * pl, k * pw, fill="#dcefe2", stroke=GREEN)
+        s.rect(X(px + pl - 8), Y(py + 12), k * 8, k * (pw - 24), fill=GREEN, stroke=GREEN)
+        s.text(X(px + pl / 2 - 4), Y(py + pw / 2) + 4, f"pack {'AB'[i]}", size=12, fill=GREEN, anchor="middle")
+        s.line(X(px + pl + 4), Y(py + pw / 2), X(px + pl + 40), Y(py + pw / 2), stroke=GREEN, arrow=True)
+    # front electronics bay
+    s.rect(X(46), Y(yi + 50), k * 130, k * (W - 2 * yi - 100), fill="white", stroke=SOFT, dash="5 3")
+    s.text(X(111), Y(W / 2 - 28), "controller,\nconverters,\nfuses, micro,\nbase Pi", size=11, fill=SOFT, anchor="middle")
+    # two rack footprints
+    rw, rd = z["rack"]
+    ry0 = (W - rw) / 2
+    for n, rx0 in enumerate((L / 2 - rd, L / 2)):
+        s.rect(X(rx0 + 1.5), Y(ry0), k * (rd - 3), k * rw, fill="none", stroke=BLUE, sw=2, dash="10 4")
+        s.text(X(rx0 + (60 if n == 0 else rd - 60)), Y(ry0 + rw) - 8, ("front rack", "rear rack")[n], size=11, fill=BLUE, anchor="middle")
+    s.circle(X(L / 2), Y(W / 2), 6, fill=RED, stroke=RED)
+    s.text(X(L), Y(W) + 16, "lid outside = FTC envelope, 457 square", size=11, fill=SOFT, anchor="end")
+
+    # side view, lined up under the top view
+    stub = 70
+    yf = Y(W) + 70 + k * (z["deck"] + t + stub)
+    Z = lambda mm: yf - k * mm
+    top = z["deck"] + t
+    s.line(X(-40), yf, X(L + 40), yf, stroke=SOFT)
+    s.rect(X(0), Z(top), k * L, k * z["fold"], stroke=LID, sw=2.5)
+    s.line(X(t), Z(z["clear"]), X(L - t), Z(z["clear"]), stroke=TRAY, sw=3)
+    zb = z["clear"] + t + SIZES["pack_mount"]
+    s.rect(X(px), Z(zb + ph), k * pl, k * ph, fill="#dcefe2", stroke=GREEN)
+    s.line(X(px + pl / 2), Z(zb + ph + 4), X(px + pl / 2), Z(top + 48), stroke=GREEN, arrow=True)
+    r = wd / 2
+    axz = lambda i: r + (z["drop"] if i != 1 else 0) + (shown - z["drop"] if i != 1 else 0)
+    for i0, i1 in ((0, 1), (1, 2)):
+        for d in (-12, 12):
+            s.line(X(xs[i0]), Z(axz(i0) + d), X(xs[i1]), Z(axz(i1) + d), sw=2.5)
+    for i, wx in enumerate(xs):
+        omni = i != 1
+        s.circle(X(wx), Z(axz(i)), k * r, fill=OFILL if omni else TFILL, stroke=OMNI if omni else INK)
+        s.circle(X(wx), Z(axz(i)), k * 12, fill=INK)
+    for n, rx0 in enumerate((L / 2 - rd, L / 2)):
+        s.rect(X(rx0 + 1.5), Z(top + stub), k * (rd - 3), k * stub, fill="none", stroke=BLUE, sw=2, dash="10 4")
+        if n == 0:
+            s.line(X(rx0 + 12), Z(top + 44.45), X(rx0 + rd - 12), Z(top + 44.45), stroke=BLUE, sw=1)
+            s.text(X(rx0 + rd / 2), Z(top + 18), "bottom shelf", size=10, fill=BLUE, anchor="middle")
+    s.text(X(L / 2 + 60), Z(top + 52), "no bottom\nshelf", size=10, fill=BLUE, anchor="middle")
+    s.text(X(ex), yf + 18, "omni, about 3 mm up", size=11, fill=OMNI, anchor="middle")
+    s.text(X(L / 2), yf + 18, "traction, about 3 mm lower", size=11, anchor="middle")
+    s.text(X(L - ex), yf + 18, "omni, about 3 mm up", size=11, fill=OMNI, anchor="middle")
+    s.text(X(36), yf + 52, "FRONT", size=12, fill=SOFT, weight="bold")
+    s.line(X(30), yf + 48, X(-15), yf + 48, stroke=SOFT, arrow=True)
+
+    cx = X(L) + 75
+    notes = [
+        (INK, "Two motors, one per side, each on a centre\nwheel's axle. Two belt loops per side: one to\nthe front wheel, one to the rear wheel. Two\npulleys on each centre axle, no tensioner."),
+        (TRAY, "Purple: the tray, the bottom plate with its\nsides folded up. The motors bolt to those\nwalls. Black outline: the lid, the top plate\nwith its sides folded down. Each wheel runs\nbetween a tray wall and a lid flange."),
+        (TFILL, "Centre wheels: rubber. Corner wheels: omni,\nfree sideways (arrows). All about 102 across."),
+        (RED, "Red dot: the point the robot turns about."),
+        (BLUE, "Two 10-inch racks, 280 x 200 each, front and\nback. Together 400 long: they fit with 57 to\nspare."),
+        (GREEN, "Packs sit under the rear rack. Dashed green:\na hole in the lid. With no bottom shelf in\nthat rack you reach in, slide a pack back and\nlift it out. The slide travel is a guess."),
+        (SOFT, "Motor: 116.5 long, 37.5 across (spec sheet).\nGuesses: wheel width 30, channel 60, centre\ndrop 3 (drawn at 6 in the side view),\nclearance 28. Dashed bay at the front:\nelectronics."),
+    ]
+    yy = Y(0) + 8
+    for col, tx in notes:
+        s.rect(cx, yy - 10, 10, 10, fill=col, stroke=col)
+        s.text(cx + 18, yy, tx, size=11.5)
+        yy += (tx.count("\n") + 1) * 14.5 + 20
+    s.text(cx, Z(top) + 10, "Side view. Racks cut off at the top.\nDrawn level: in use the robot tips until\none end pair touches, and the packs make\nthat the rear pair.", size=11.5)
+    s.save("5_six_wheel")
+
+
+def frame():
+    """The folded-plate frame: cross-section at the centre axle, and the two flat blanks."""
+    z, pk = SIX, SIZES["pack"]
+    W, t, wd, ww, f = z["W"], z["t"], z["wheel_d"], z["wheel_w"], z["fold"]
+    ml, md = z["motor"]
+    deck, clear, lip, chan = z["deck"], z["clear"], z["lip"], z["chan"]
+    k, x0, zf = 2.0, 150, 450
+    X = lambda mm: x0 + k * mm
+    Z = lambda mm: zf - k * mm
+    s = Svg(1240, 990, "Sketch 6: folded-plate frame (mock-up)", "Top: cut across the robot at the centre axle, seen "
+            "from the front. Bottom: the two flat blanks. Sizes in mm; guesses are listed.")
+
+    def bar(y1, z1, y2, z2, col):
+        s.rect(X(min(y1, y2)), Z(max(z1, z2)), k * abs(y2 - y1), k * abs(z2 - z1), fill=col, stroke=col, sw=1)
+
+    s.line(X(-50), zf, X(W + 50), zf, stroke=SOFT)
+    az = wd / 2                                   # centre axle height
+    wall = deck - clear                           # tray wall height
+    # packs, behind the cut
+    for py in (W / 2 - pk[1] - 5, W / 2 + 5):
+        s.rect(X(py), Z(clear + t + 15 + pk[2]), k * pk[1], k * pk[2], fill="#f1f8f3", stroke=GREEN, dash="5 3", sw=1)
+    s.text(X(W / 2), Z(deck - 12), "packs (behind the cut)", size=11, fill=GREEN, anchor="middle")
+    for m in (1, -1):
+        F = (lambda y: y) if m == 1 else (lambda y: W - y)
+        yi = t + chan
+        wyc = t + 7 + ww / 2
+        # wheel, pulleys, axle
+        s.rect(X(min(F(wyc - ww / 2), F(wyc + ww / 2))), Z(wd), k * ww, k * wd, fill=TFILL, rx=6)
+        for q in (0, 9):
+            y1 = wyc + ww / 2 + 3 + q
+            s.rect(X(min(F(y1), F(y1 + 8))), Z(az + 13), k * 8, k * 26, fill=INK)
+        s.line(X(F(-6)), Z(az), X(F(yi + t)), Z(az), sw=3)
+        for yb in (t / 2, yi + t / 2):
+            s.rect(X(F(yb) - 6), Z(az + 8), 12, k * 16, fill="white", stroke=RED, sw=1.5)
+        # lid flange and tray wall + lip
+        bar(F(0), deck + t - f, F(t), deck + t, LID)
+        bar(F(yi), clear, F(yi + t), deck, TRAY)
+        bar(F(yi), deck - t, F(yi + lip), deck, TRAY)
+        s.circle(X(F(yi + lip / 2 + 2)), Z(deck + t / 2), 4, fill=RED, stroke=RED)
+        # doubler and motor
+        bar(F(yi + t), az - 20, F(yi + t + z["doubler"]), az + 24, "#9aa5b1")
+        ym = yi + t + z["doubler"]
+        s.rect(X(min(F(ym), F(ym + ml))), Z(az + md / 2), k * ml, k * md, fill="white", stroke=SOFT, rx=4)
+        s.text(X(F(ym + ml / 2)), Z(az) + 4, "motor 5202", size=11, fill=SOFT, anchor="middle")
+    bar(0, deck, W, deck + t, LID)
+    bar(t + chan, clear, W - t - chan, clear + t, TRAY)
+    # rack stub
+    rw = z["rack"][0]
+    s.rect(X((W - rw) / 2), Z(deck + t + 40), k * rw, k * 40, fill="none", stroke=BLUE, sw=2, dash="10 4")
+    s.text(X(W / 2), Z(deck + t + 18), "10-inch rack, 280 wide (cut off)", size=11, fill=BLUE, anchor="middle")
+
+    def hdim(a, b, zz, label, up=True):
+        s.line(X(a), Z(zz), X(b), Z(zz), stroke=SOFT, sw=1)
+        for q in (a, b):
+            s.line(X(q), Z(zz) - 5, X(q), Z(zz) + 5, stroke=SOFT, sw=1)
+        s.text(X((a + b) / 2), Z(zz) + (-7 if up else 16), label, size=11, fill=SOFT, anchor="middle")
+
+    def vdim(yy, a, b, label, left=True):
+        s.line(X(yy), Z(a), X(yy), Z(b), stroke=SOFT, sw=1)
+        for q in (a, b):
+            s.line(X(yy) - 5, Z(q), X(yy) + 5, Z(q), stroke=SOFT, sw=1)
+        s.text(X(yy) + (-8 if left else 8), Z((a + b) / 2) + 4, label, size=11, fill=SOFT, anchor="end" if left else "start")
+
+    hdim(0, W, deck + t + 62, "lid 457 outside (18 in)")
+    hdim(t + chan, W - t - chan, -16, f"tray floor {W - 2 * (t + chan):.0f}", up=False)
+    hdim(t, t + chan, -16, f"{chan}", up=False)
+    vdim(-22, deck + t - f, deck + t, f"lid flange {f}")
+    vdim(-22, 0, deck + t - f, f"{deck + t - f:.0f}")
+    vdim(W + 22, 0, deck + t, f"deck top {deck + t:.0f}", left=False)
+    vdim(W / 2 - 110, 0, clear, f"{clear}")
+    vdim(W / 2, clear, deck, f"tray wall {wall}", left=False)
+    s.text(X(-40), Z(az) - 14, "bearing", size=11, fill=RED, anchor="end")
+    s.text(X(-40), Z(az) + 2, "(red box)", size=11, fill=RED, anchor="end")
+
+    # flat blanks
+    kb, by0 = 0.42, 590
+    lidb = W + 2 * f
+    bx = 150
+    s.poly([(bx + kb * a, by0 + kb * b) for a, b in [(f, 0), (lidb - f, 0), (lidb - f, f), (lidb, f), (lidb, lidb - f),
+           (lidb - f, lidb - f), (lidb - f, lidb), (f, lidb), (f, lidb - f), (0, lidb - f), (0, f), (f, f)]], stroke=LID, sw=2)
+    for a in (f, lidb - f):
+        s.line(bx + kb * a, by0 + kb * f, bx + kb * a, by0 + kb * (lidb - f), stroke=LID, sw=1, dash="6 4")
+        s.line(bx + kb * f, by0 + kb * a, bx + kb * (lidb - f), by0 + kb * a, stroke=LID, sw=1, dash="6 4")
+    s.text(bx + kb * lidb / 2, by0 + kb * lidb / 2 - 8, "LID blank\n610 x 610 (24 x 24 in)\n76 squares cut from\nthe corners", size=11.5, anchor="middle")
+    s.text(bx + kb * lidb / 2, by0 + kb * lidb + 18, "four flanges fold down", size=11, fill=SOFT, anchor="middle")
+    trayw, trayl = W - 2 * (t + chan) + 2 * (wall + lip), z["L"] - 2 * t
+    tx = bx + kb * lidb + 90
+    s.rect(tx, by0, kb * trayw, kb * trayl, stroke=TRAY, sw=2, fill=TRAYFILL)
+    for a in (lip, lip + wall, trayw - lip - wall, trayw - lip):
+        s.line(tx + kb * a, by0, tx + kb * a, by0 + kb * trayl, stroke=TRAY, sw=1, dash="6 4")
+    s.text(tx + kb * trayw / 2, by0 + kb * trayl / 2 - 8, f"TRAY blank\n{trayw:.0f} x {trayl:.0f}\n({trayw / 25.4:.1f} x {trayl / 25.4:.1f} in)",
+           size=11.5, anchor="middle")
+    s.text(tx + kb * trayw / 2, by0 + kb * trayl + 18, f"each side: wall {wall} up, then lip {lip} in", size=11, fill=SOFT, anchor="middle")
+    s.text(bx, by0 - 14, "Flat blanks (dashed = fold lines), both from 24 in stock", size=12, weight="bold")
+
+    cx = tx + kb * trayw + 60
+    notes = [
+        (LID, "Lid (black): 24 in square, 3 in flanges folded\ndown on all four sides, corners welded. The\nside flanges carry the outer wheel bearings."),
+        (TRAY, f"Tray (purple): floor {W - 2 * (t + chan):.0f} wide, walls folded up\n{wall}, then a {lip} lip turned in and bolted to the\nlid. Walls carry the motors and the inner\nbearings. The lip is our addition."),
+        (RED, "Each axle runs in two bearings, one in each\npart. Those holes must line up: locate the\ntray in the lid with tabs or pins, do not\nrely on the folds."),
+        (SOFT, "The motor shaft is 24 long, so it does not\nreach across the channel. It needs a coupler\nto an axle that carries the wheel."),
+        (INK, "Motor is 2 mm clear of the tray floor.\nSheet drawn 2.3 thick (11 gauge)."),
+    ]
+    yy = by0 + 8
+    for col, tx_ in notes:
+        s.rect(cx, yy - 10, 10, 10, fill=col, stroke=col)
+        s.text(cx + 18, yy, tx_, size=11.5)
+        yy += (tx_.count("\n") + 1) * 14.5 + 18
+    s.save("6_frame")
+
+
 if __name__ == "__main__":
     power()
     side()
     top()
     pinwheel()
+    six_wheel()
+    frame()

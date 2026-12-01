@@ -268,12 +268,78 @@ so the network switch and all power conversion should live in the base.
   square (motors guessed 100 long), or packs loaded from below or above.
   [Sketch 4](sketches/4_pinwheel.png). Not decided.
 
-## Open questions for Eric
-1. Is 350 long acceptable, or should the base stay at 300 and grow upward?
-2. Which motors? Their length decides whether the packs fit between them.
-3. Is the rocking pair the front?
+- 2026-11-30 (Eric): **the X-drive is under review.** The test bed is having
+  a hard time on the uneven garage floor, so Eric asked what else there is
+  short of swerve. His idea: six wheels, three per side belted together,
+  rubber traction wheels in the centre and omni wheels at the four corners.
+  (Ours) That is a known FRC and VEX layout. It turns about the centre axle
+  with almost no scrub, drives all six wheels, and needs two motors and one
+  two-channel controller. It cannot move sideways. The centre wheels take the
+  middle of each side, so the packs would slide in from the back. The centre
+  pair must stay loaded: a small centre drop (about 3 mm, a guess) or one end
+  pair on the rocker. [Sketch 5](sketches/5_six_wheel.png). Not decided.
 
-## Sketches (2026-11-30, v4)
+- 2026-11-30 (Eric): **six wheels, two motors, two belt loops per side.** One
+  motor per side on the centre (traction) wheel; one belt loop from the
+  centre axle to the front wheel and one to the rear wheel. Not one belt
+  along the whole side, which would need a double-sided belt or chain and a
+  tensioner. This replaces the X-drive for now.
+
+- 2026-11-30 (Eric): **the parts on hand.** Motors: goBILDA 5202-0002-0019
+  (also marked Modern Robotics 5000-0002-0001), 12 V planetary. From the
+  goBILDA spec sheet: 19.2:1, 312 RPM no load at 12 V, stall 24.3 kg.cm at
+  9.2 A, body 116.5 long and 37.5 across, 6 mm D shaft 24 long, four M4
+  holes on a 16 mm square in the face, 420 g, encoder 537.7 pulses per
+  output turn. Wheels: fixed wheels and omnis of the same diameter, about
+  102 (Eric measured 101 to 103). (Ours) 312 RPM on a 102 wheel is about
+  1.7 m/s. These are 12 V motors and the pack bus is 15 to 21 V, so the
+  motor controller must cap its output at 12 V.
+
+- 2026-11-30 (Eric): **the base is folded aluminium plate.** Routed score
+  lines, folded by hand, joints TIG welded where needed. Stock in 24 in
+  pieces with 3 in folded on each side. About 11 gauge, 8 gauge at most.
+  Two main parts: a bottom plate that folds up to make the inner walls the
+  motors bolt to, and a larger top plate over it that folds down to make the
+  outer walls for the wheels, like the inner and outer rails of the AndyMark
+  AM14U chassis. Motors bolt by their face to the plate, with a thicker
+  piece behind if needed. Only the base is being designed; the top is a
+  bought rack.
+  (Ours) Mock-up in [Sketch 6](sketches/6_frame.png). The lid is a 24 in
+  square with 3 in flanges, which leaves exactly 18 in (457) outside. We
+  folded all four sides of the lid down, and gave the tray walls an 80 high
+  wall plus a 20 lip bolted to the lid; both are our additions. Not solved:
+  the motor shaft (24 long) needs a coupler to an axle that carries the
+  centre wheel; each axle's two bearings sit in two different parts and
+  must be lined up by tabs or pins. 11 gauge taken as 2.3 mm, from memory.
+
+- 2026-11-30 (Eric): **maybe two 10-inch racks, front and back.** The rear
+  one without its bottom shelf, so the packs can come up through it. (Ours)
+  Two 280 x 200 footprints are 400 long and fit on the 457 lid. The packs
+  then sit under the rear rack and come out through a hole in the lid. This
+  replaces "slide in from the outside, latch outside". Height is unchanged.
+
+- 2026-11-30 (Eric): **wheels out to the edges of the FTC envelope.** The
+  rule, from the 2025-2026 (DECODE) Competition Manual, R101: the robot must
+  start "fully self-contained within an 18 in. (45.70 cm) wide, by 18 in.
+  (45.70 cm) long, by 18 in. (45.70 cm) high volume". R103: no weight limit.
+  The 2026-2027 manual could not be read (PDF), so check it before relying
+  on this. Source: https://ftc-resources.firstinspires.org/ftc/archive/2026/game/cm-html
+  Sketches v5: the base is the full **457 x 457** square, wheel centres 48 in
+  from each side (a 96 x 30 wheel at 45 degrees then just touches the
+  envelope). Height stays about 450 (base 120, rack 274, lidar 57), inside
+  the 457 limit by about 6. This replaces the 300 and 350 long bases, and
+  removes the packaging problems: the packs slide in from the sides with
+  room to spare beside the motors (even 110 long ones), and the controllers,
+  converters, micro and base Pi go on the floor at the back, so no tray above
+  the motors.
+
+## Open questions for Eric
+1. Is the rocking pair the front?
+2. Which motors and wheels? (Sizes in the sketches are guesses.)
+3. A 457 square will not pass through gaps the 300 test bed fits. Is that
+   acceptable in the garage?
+
+## Sketches (2026-11-30, v5)
 Concept sketches, not drawings: sizes are round guesses, nothing measured.
 Redraw with `python3 tools/sketches_svg.py` (PNGs in `sketches/`, SVG
 sources in `sketches/svg/`).
@@ -282,5 +348,9 @@ sources in `sketches/svg/`).
 2. [Side view](sketches/2_side.png)
 3. [Base from above](sketches/3_base_top.png)
 
+Six-wheel base (2026-11-30): [from above and the side](sketches/5_six_wheel.png),
+[folded-plate frame](sketches/6_frame.png). Sketches 2 and 3 still show the
+X-drive.
+
 Still to draw: the interface page (bolt pattern, 12 V and Ethernet
-connectors), and the tray above the motors.
+connectors).
