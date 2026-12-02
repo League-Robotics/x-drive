@@ -318,6 +318,79 @@ so the network switch and all power conversion should live in the base.
   then sit under the rear rack and come out through a hole in the lid. This
   replaces "slide in from the outside, latch outside". Height is unchanged.
 
+- 2026-12-01 (Eric): **how the folds and bearings are located.** The router
+  cuts a channel along each fold line, so the folds land at an exact place.
+  Holes are tight on one part and have some slop on the other, held by the
+  friction of several bolts. Every axle runs in a pillow block at each end.
+  The blocks bolt to a threaded plate that can move a little, which lets the
+  belts be tensioned and lets the axle pull its two bearings into line.
+  (Ours) This answers the bearing alignment worry above. Suggestions, not
+  decided: keep the centre axle on tight holes, since the motor is on it and
+  its two belts pull opposite ways, and adjust only the front and rear
+  axles; make the slop a slot along the robot, not an oversize hole, so the
+  axle height (and the centre drop) cannot drift; add a push screw behind
+  each sliding block, so belt tension does not rest on friction alone and
+  both ends of an axle move the same amount. The outer pillow blocks sit
+  inside the wheel channel, so the 60 channel will grow by their thickness.
+
+- 2026-12-01 (Eric): **maybe goBILDA channel in place of the folds.** The
+  1121 series low-side U-channel, 18 hole, 456 long (1121-0018-0456, $20.99,
+  154 g). The plates are then only cut, not folded, and the channels are the
+  walls: rivets on one plate, screws on the other, no welding.
+  (Ours) From goBILDA's CAD file the channel is 48 wide with 2.5 walls, with
+  4 mm holes and 14 mm bearing holes; the side height is about 12 from
+  memory, not checked. Stood on edge it makes a wall only 48 tall, against
+  the 80 the folded tray has, so the lid would sit about 76 off the floor
+  and the 102 wheels would come up through slots in it. The racks are 280
+  wide and sit between the wheel rows, so that works. Gains: bearings and
+  motor faces fit the channel's own holes, so no pillow blocks, doublers or
+  alignment work. Costs: the axle spacing is fixed by the hole pitch, so
+  belts must match it; all holes are on one line, so there is no built-in
+  centre drop. **Dropped the same day (Eric): back to folded aluminium.**
+
+- 2026-12-01 (Eric): **side pods replace the tray and lid.** The sketch 6
+  frame put the motors on one sheet and the outer bearings on another, so it
+  could not be taken apart sensibly. New rule: the outer bearing, the inner
+  bearing and the motor mount of a side are all on one folded sheet, and
+  that sheet is a unit of its own. Each wheel channel is a U, open side up,
+  walls at least 70 high, with flanges at the top riveted to a flat top
+  plate. The floor of the U has openings for the wheels, so they come out
+  from below. A separate flat bottom panel is screwed on; turning the robot
+  over and removing it gives access to the motors and electronics. The rack
+  bolts to the top plate. Axle holes are cut small, then drilled through
+  both walls after folding, to line them up.
+  (Ours) Mock-up in [Sketch 7](sketches/7_pods.png): pod 77 wide, walls 80,
+  flanges 20, blank 457 x 277 with four folds and no welds; both bearing
+  blocks of an axle sit inside the channel (Eric), guessed 8 thick; both flanges
+  turn toward the middle so nothing passes 457. Sketch 6 is superseded. Not
+  solved: with the top plate riveted on, belts and pulleys can only go in
+  through the floor slots; fixed axle holes give no belt adjustment; the
+  motor shaft still needs a coupler.
+
+- 2026-12-01 (Eric): **a third frame idea: shell plus inner baffles.** One
+  sheet makes the top (or the bottom) with its sides folded, and those sides
+  carry the outer bearing blocks. The inner motor mount is a separate folded
+  baffle, a Z or a C, possibly thicker than the shell. A third flat piece
+  closes the other face.
+  (Ours) Mock-up in [Sketch 8](sketches/8_baffle.png), drawn with the shell
+  as the top: 24 in square, four 3 in sides folded down; a Z baffle per
+  side in 8 gauge, 452 x 124, top flange riveted to the shell; a flat bottom
+  panel screwed to the baffles' lower flanges. The wheels, belts and pulleys
+  are open from below, which removes the belt access problem of sketch 7.
+  The two bearings of an axle are on two parts again, but shell and baffles
+  are riveted for good, so they act as one unit. Sketch 7 and sketch 8 are
+  both open; not decided.
+
+- 2026-12-01 (Eric): **sketch 8 "is looking good"; make a 3D model of it.**
+  Model: `cad/base.scad` (OpenSCAD, one `show` piece at a time), built by
+  `bash cad/build.sh` into the garage 3D viewer at `viewer/nextgen_base.html`
+  in the repo root. Serve the repo root (`python3 -m http.server 8773`) and
+  open http://127.0.0.1:8773/viewer/nextgen_base.html. Check pictures land
+  in `scratch/base_*.png`. It is a mock-up: sheet parts have square corners
+  and no bend allowance, and the wheels, blocks, pulleys and racks are
+  stand-ins. From the model: deck top 109.3, shell lower edge 33.1, bottom
+  panel 348.6 x 451.6 at 25.7 above the floor, 69 between the motor tails.
+
 - 2026-11-30 (Eric): **wheels out to the edges of the FTC envelope.** The
   rule, from the 2025-2026 (DECODE) Competition Manual, R101: the robot must
   start "fully self-contained within an 18 in. (45.70 cm) wide, by 18 in.
@@ -349,8 +422,9 @@ sources in `sketches/svg/`).
 3. [Base from above](sketches/3_base_top.png)
 
 Six-wheel base (2026-11-30): [from above and the side](sketches/5_six_wheel.png),
-[folded-plate frame](sketches/6_frame.png). Sketches 2 and 3 still show the
-X-drive.
+[side pods, the current frame](sketches/7_pods.png),
+[tray and lid frame, superseded](sketches/6_frame.png). Sketches 2 and 3
+still show the X-drive; sketch 5 still shows the tray and lid.
 
 Still to draw: the interface page (bolt pattern, 12 V and Ethernet
 connectors).

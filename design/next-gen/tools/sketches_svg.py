@@ -609,6 +609,242 @@ def frame():
     s.save("6_frame")
 
 
+def pods():
+    """Eric, 2026-12-01: each wheel channel is one folded U, open side up, riveted to the top plate."""
+    z, pk = SIX, SIZES["pack"]
+    W, L, t, wd, ww = z["W"], z["L"], z["t"], z["wheel_d"], z["wheel_w"]
+    ml, md = z["motor"]
+    chan, c, H, fl, ex = 72, 30, 80, 20, 62        # GUESS: inside width, pod underside, wall, flange, end axle inset
+    blk = 8                                        # GUESS: bearing block thickness; both blocks inside the channel
+    yi = t + chan                                  # outer face of the inner wall
+    podw = yi + t
+    wyc = t + blk + 3 + ww / 2                     # wheel centre
+    s0, s1 = wyc - ww / 2 - 4, wyc + ww / 2 + 4    # wheel slot across the pod floor
+    top = c + H
+    BOT = "#b26a00"
+    k, x0, zf = 2.0, 150, 450
+    X = lambda mm: x0 + k * mm
+    Z = lambda mm: zf - k * mm
+    s = Svg(1240, 1060, "Sketch 7: side pods (mock-up, v2)", "Each wheel channel is one folded U, open side up. Top: cut "
+            "across the robot at the centre axle, seen from the front. Bottom: one pod's flat blank. Sizes in mm.")
+
+    def bar(y1, z1, y2, z2, col):
+        s.rect(X(min(y1, y2)), Z(max(z1, z2)), k * abs(y2 - y1), k * abs(z2 - z1), fill=col, stroke=col, sw=1)
+
+    s.line(X(-50), zf, X(W + 50), zf, stroke=SOFT)
+    az = wd / 2
+    for py in (W / 2 - pk[1] - 5, W / 2 + 5):
+        s.rect(X(py), Z(c + 15 + pk[2]), k * pk[1], k * pk[2], fill="#f1f8f3", stroke=GREEN, dash="5 3", sw=1)
+    s.text(X(W / 2), Z(top - 14), "packs (behind the cut)", size=11, fill=GREEN, anchor="middle")
+    for m in (1, -1):
+        F = (lambda y: y) if m == 1 else (lambda y: W - y)
+        s.rect(X(min(F(wyc - ww / 2), F(wyc + ww / 2))), Z(wd), k * ww, k * wd, fill=TFILL, rx=6)
+        for q in (0, 9):
+            y1 = wyc + ww / 2 + 3 + q
+            s.rect(X(min(F(y1), F(y1 + 8))), Z(az + 13), k * 8, k * 26, fill=INK)
+        s.line(X(F(t)), Z(az), X(F(podw)), Z(az), sw=3)
+        for yb in (t, yi - blk):
+            s.rect(X(min(F(yb), F(yb + blk))), Z(az + 14), k * blk, k * 28, fill="white", stroke=RED, sw=1.5)
+        # the pod: outer wall, floor either side of the wheel slot, inner wall, two flanges
+        bar(F(0), c, F(t), top, TRAY)
+        bar(F(0), c, F(s0), c + t, TRAY)
+        bar(F(s1), c, F(podw), c + t, TRAY)
+        bar(F(yi), c, F(podw), top, TRAY)
+        bar(F(t), top - t, F(t + fl), top, TRAY)
+        bar(F(podw), top - t, F(podw + fl), top, TRAY)
+        for yr in (t + fl / 2, podw + fl / 2):
+            s.circle(X(F(yr)), Z(top + t / 2), 4, fill=RED, stroke=RED)
+        s.circle(X(F((s1 + podw) / 2 + 1)), Z(c - t / 2), 4, fill=BOT, stroke=INK)
+        ym = podw + z["doubler"]
+        bar(F(podw), az - 20, F(ym), az + 24, "#9aa5b1")
+        s.rect(X(min(F(ym), F(ym + ml))), Z(az + md / 2), k * ml, k * md, fill="white", stroke=SOFT, rx=4)
+        s.text(X(F(ym + ml / 2)), Z(az) + 4, "motor 5202", size=11, fill=SOFT, anchor="middle")
+    bar(0, top, W, top + t, LID)
+    bar(s1 + 2, c - t, W - s1 - 2, c, BOT)
+    rw = z["rack"][0]
+    s.rect(X((W - rw) / 2), Z(top + t + 40), k * rw, k * 40, fill="none", stroke=BLUE, sw=2, dash="10 4")
+    s.text(X(W / 2), Z(top + t + 18), "10-inch rack, 280 wide (cut off)", size=11, fill=BLUE, anchor="middle")
+
+    def hdim(a, b, zz, label, up=True):
+        s.line(X(a), Z(zz), X(b), Z(zz), stroke=SOFT, sw=1)
+        for q in (a, b):
+            s.line(X(q), Z(zz) - 5, X(q), Z(zz) + 5, stroke=SOFT, sw=1)
+        s.text(X((a + b) / 2), Z(zz) + (-7 if up else 16), label, size=11, fill=SOFT, anchor="middle")
+
+    def vdim(yy, a, b, label, left=True):
+        s.line(X(yy), Z(a), X(yy), Z(b), stroke=SOFT, sw=1)
+        for q in (a, b):
+            s.line(X(yy) - 5, Z(q), X(yy) + 5, Z(q), stroke=SOFT, sw=1)
+        s.text(X(yy) + (-8 if left else 8), Z((a + b) / 2) + 4, label, size=11, fill=SOFT, anchor="end" if left else "start")
+
+    hdim(0, W, top + t + 62, "top plate 457 (18 in), flat")
+    hdim(0, podw, -16, f"pod {podw:.0f}", up=False)
+    hdim(s1 + 2, W - s1 - 2, -40, f"bottom panel {W - 2 * (s1 + 2):.0f}, flat, screwed on", up=False)
+    vdim(-22, c, top, f"pod wall {H}")
+    vdim(-22, 0, c, f"{c}")
+    vdim(W + 22, 0, top + t, f"top {top + t:.0f}", left=False)
+    s.text(X(W + 34), Z(c) + 2, "bearing blocks (red),\nboth inside the channel", size=11, fill=RED)
+    s.text(X(podw + fl + 8), Z(top) + 16, "rivets (red dots)", size=11, fill=RED)
+    s.text(X(podw + 12), Z(c) + 22, "screw into a rivet nut", size=11, fill=BOT)
+
+    # flat blank of one pod, outer side at the top
+    kb, bx, by0 = 0.9, 150, 650
+    strips = [("flange", fl), ("outer wall", H), ("floor", podw), ("inner wall", H), ("flange", fl)]
+    bw = sum(v for _, v in strips)
+    s.rect(bx, by0, kb * L, kb * bw, stroke=TRAY, sw=2, fill=TRAYFILL)
+    yy, edges = 0, []
+    for name, v in strips:
+        edges.append((name, yy, yy + v))
+        yy += v
+        if yy < bw:
+            s.line(bx, by0 + kb * yy, bx + kb * L, by0 + kb * yy, stroke=TRAY, sw=1, dash="6 4")
+    for name, a, b in edges:
+        s.text(bx - 8, by0 + kb * (a + b) / 2 + 4, f"{name} {b - a:.0f}", size=11, fill=TRAY, anchor="end")
+    fa, wa, fb = edges[2][1], edges[1][1], edges[3][1]
+    for i, wx in enumerate((ex, L / 2, L - ex)):
+        s.rect(bx + kb * (wx - 54), by0 + kb * (fa + s0), kb * 108, kb * (s1 - s0), fill="white", stroke=TRAY, rx=4)
+        h = az - c + (z["drop"] if i != 1 else 0)          # axle height above the pod underside
+        s.circle(bx + kb * wx, by0 + kb * (fa - h), 5, fill="white", stroke=RED)
+        s.circle(bx + kb * wx, by0 + kb * (fb + h), 5, fill="white", stroke=RED)
+        if i == 1:
+            for dx, dy in ((-8, -8), (8, -8), (-8, 8), (8, 8)):
+                s.circle(bx + kb * (wx + dx), by0 + kb * (fb + h + dy), 1.6, fill=INK, sw=0.5)
+    for q in range(8):
+        xx = bx + kb * (30 + q * (L - 60) / 7)
+        s.circle(xx, by0 + kb * 10, 1.8, fill=RED, stroke=RED, sw=0.5)
+        s.circle(xx, by0 + kb * (bw - 10), 1.8, fill=RED, stroke=RED, sw=0.5)
+    for xx in (140, 190, 268, 318):
+        s.circle(bx + kb * xx, by0 + kb * (fa + (s1 + podw) / 2), 2.2, fill=BOT, stroke=BOT, sw=0.5)
+    s.text(bx, by0 - 14, f"One pod, flat: {L} x {bw:.0f} ({L / 25.4:.0f} x {bw / 25.4:.1f} in). Make two, mirrored.",
+           size=12, weight="bold")
+    s.text(bx + kb * L / 2, by0 + kb * bw + 18, "Dashed: routed fold lines. White slots: the wheels drop out through the floor.\nRed circles: axle holes, cut small, drilled through after folding.",
+           size=11, fill=SOFT, anchor="middle")
+
+    cx = bx + kb * L + 60
+    notes = [
+        (TRAY, "Pod (purple): one sheet folded into a U, open\nside up. It carries the outer bearing, the\ninner bearing and the motor. Four folds, no\nwelds. Both top flanges turn toward the\nmiddle of the robot, so nothing sticks out\npast 457."),
+        (LID, "Top plate (black): flat, riveted to both\npods. It closes each U into a box. The racks\nbolt to it."),
+        (BOT, "Bottom panel (orange): flat, screwed into\nrivet nuts in the pod floors. Turn the robot\nover and take it off to reach the motors and\nelectronics."),
+        (RED, "Axle holes are in one part now. Cut them\nsmall, fold, then drill straight through both\nwalls. End axles 3 higher than the centre."),
+        (SOFT, "With the top plate riveted on, belts and\npulleys can only go in through the floor\nslots. Fixed axle holes also mean no belt\nadjustment. Both need an answer."),
+    ]
+    yy = by0 - 30
+    for col, tx_ in notes:
+        s.rect(cx, yy - 10, 10, 10, fill=col, stroke=col)
+        s.text(cx + 18, yy, tx_, size=11.5)
+        yy += (tx_.count("\n") + 1) * 14.5 + 16
+    s.save("7_pods")
+
+
+def baffle():
+    """Eric, 2026-12-01: shell with folded sides, a separate thicker inner baffle per side, a flat closing panel."""
+    z, pk = SIX, SIZES["pack"]
+    W, L, t, wd, ww = z["W"], z["L"], z["t"], z["wheel_d"], z["wheel_w"]
+    ml, md = z["motor"]
+    f, deck, c = z["fold"], 107, 28                # 3 in flange; deck underside; baffle underside (GUESS)
+    chan, blk, tb, ft, fb = 72, 8, 3.3, 25, 20     # GUESS: channel, block, baffle sheet (8 gauge), its two flanges
+    yb0 = t + chan                                 # wheel-side face of the baffle
+    yb1 = yb0 + tb
+    BAF, BOT = "#6b3fa0", "#b26a00"
+    k, x0, zf = 2.0, 150, 450
+    X = lambda mm: x0 + k * mm
+    Z = lambda mm: zf - k * mm
+    s = Svg(1240, 1010, "Sketch 8: shell and inner baffles (mock-up)", "Top: cut across the robot at the centre axle, "
+            "seen from the front. Bottom: the flat blanks. Sizes in mm; most are guesses.")
+
+    def bar(y1, z1, y2, z2, col):
+        s.rect(X(min(y1, y2)), Z(max(z1, z2)), k * abs(y2 - y1), k * abs(z2 - z1), fill=col, stroke=col, sw=1)
+
+    s.line(X(-50), zf, X(W + 50), zf, stroke=SOFT)
+    az = wd / 2
+    wyc = t + blk + 3 + ww / 2
+    for py in (W / 2 - pk[1] - 5, W / 2 + 5):
+        s.rect(X(py), Z(c + 15 + pk[2]), k * pk[1], k * pk[2], fill="#f1f8f3", stroke=GREEN, dash="5 3", sw=1)
+    s.text(X(W / 2), Z(deck - 14), "packs (behind the cut)", size=11, fill=GREEN, anchor="middle")
+    for m in (1, -1):
+        F = (lambda y: y) if m == 1 else (lambda y: W - y)
+        s.rect(X(min(F(wyc - ww / 2), F(wyc + ww / 2))), Z(wd), k * ww, k * wd, fill=TFILL, rx=6)
+        for q in (0, 9):
+            y1 = wyc + ww / 2 + 3 + q
+            s.rect(X(min(F(y1), F(y1 + 8))), Z(az + 13), k * 8, k * 26, fill=INK)
+        s.line(X(F(t)), Z(az), X(F(yb1)), Z(az), sw=3)
+        for yb in (t, yb0 - blk):
+            s.rect(X(min(F(yb), F(yb + blk))), Z(az + 14), k * blk, k * 28, fill="white", stroke=RED, sw=1.5)
+        bar(F(0), deck + t - f, F(t), deck + t, LID)                 # shell side
+        bar(F(yb0), c, F(yb1), deck, BAF)                            # baffle web
+        bar(F(yb1), deck - tb, F(yb1 + ft), deck, BAF)               # top flange, toward the middle
+        bar(F(yb0 - fb), c, F(yb0), c + tb, BAF)                     # bottom flange, toward the wheel
+        s.circle(X(F(yb1 + ft / 2)), Z(deck + t / 2), 4, fill=RED, stroke=RED)
+        s.circle(X(F(yb0 - fb / 2)), Z(c - t / 2), 4, fill=BOT, stroke=INK)
+        s.rect(X(min(F(yb1), F(yb1 + ml))), Z(az + md / 2), k * ml, k * md, fill="white", stroke=SOFT, rx=4)
+        s.text(X(F(yb1 + ml / 2)), Z(az) + 4, "motor 5202", size=11, fill=SOFT, anchor="middle")
+    bar(0, deck, W, deck + t, LID)
+    bar(yb0 - fb, c - t, W - yb0 + fb, c, BOT)
+    rw = z["rack"][0]
+    s.rect(X((W - rw) / 2), Z(deck + t + 40), k * rw, k * 40, fill="none", stroke=BLUE, sw=2, dash="10 4")
+    s.text(X(W / 2), Z(deck + t + 18), "10-inch rack, 280 wide (cut off)", size=11, fill=BLUE, anchor="middle")
+
+    def hdim(a, b, zz, label, up=True):
+        s.line(X(a), Z(zz), X(b), Z(zz), stroke=SOFT, sw=1)
+        for q in (a, b):
+            s.line(X(q), Z(zz) - 5, X(q), Z(zz) + 5, stroke=SOFT, sw=1)
+        s.text(X((a + b) / 2), Z(zz) + (-7 if up else 16), label, size=11, fill=SOFT, anchor="middle")
+
+    def vdim(yy, a, b, label, left=True):
+        s.line(X(yy), Z(a), X(yy), Z(b), stroke=SOFT, sw=1)
+        for q in (a, b):
+            s.line(X(yy) - 5, Z(q), X(yy) + 5, Z(q), stroke=SOFT, sw=1)
+        s.text(X(yy) + (-8 if left else 8), Z((a + b) / 2) + 4, label, size=11, fill=SOFT, anchor="end" if left else "start")
+
+    hdim(0, W, deck + t + 62, "shell 457 outside (18 in)")
+    hdim(t, yb0, -16, f"channel {chan}", up=False)
+    hdim(yb0 - fb, W - yb0 + fb, -40, f"bottom panel {W - 2 * (yb0 - fb):.0f}, flat, screwed on", up=False)
+    vdim(-22, deck + t - f, deck + t, f"shell side {f}")
+    vdim(-22, 0, deck + t - f, f"{deck + t - f:.0f}")
+    vdim(W + 22, 0, deck + t, f"top {deck + t:.0f}", left=False)
+    vdim(W / 2, c, deck, f"baffle {deck - c}", left=False)
+    s.text(X(yb1 + ft + 6), Z(deck) + 16, "rivets", size=11, fill=RED)
+    s.text(X(yb1 + 14), Z(c) + 22, "screw into a rivet nut", size=11, fill=BOT)
+
+    # flat blanks
+    kb, by0, bx = 0.36, 620, 150
+    lb = W + 2 * f
+    s.poly([(bx + kb * a, by0 + kb * b) for a, b in [(f, 0), (lb - f, 0), (lb - f, f), (lb, f), (lb, lb - f), (lb - f, lb - f),
+           (lb - f, lb), (f, lb), (f, lb - f), (0, lb - f), (0, f), (f, f)]], stroke=LID, sw=2)
+    for a in (f, lb - f):
+        s.line(bx + kb * a, by0 + kb * f, bx + kb * a, by0 + kb * (lb - f), stroke=LID, sw=1, dash="6 4")
+        s.line(bx + kb * f, by0 + kb * a, bx + kb * (lb - f), by0 + kb * a, stroke=LID, sw=1, dash="6 4")
+    s.text(bx + kb * lb / 2, by0 + kb * lb / 2 - 14, "SHELL\n610 x 610\n(24 x 24 in)\n11 gauge", size=11.5, anchor="middle")
+    bw, bl = ft + (deck - c) + fb, L - 2 * t
+    tx = bx + kb * lb + 50
+    for n in range(2):
+        yy = by0 + n * (kb * bw + 34)
+        s.rect(tx, yy, kb * bl, kb * bw, stroke=BAF, sw=2, fill=TRAYFILL)
+        for a in (ft, ft + deck - c):
+            s.line(tx, yy + kb * a, tx + kb * bl, yy + kb * a, stroke=BAF, sw=1, dash="6 4")
+        s.text(tx + kb * bl / 2, yy + kb * bw + 14, f"BAFFLE {bl:.0f} x {bw:.0f}, 8 gauge", size=11, anchor="middle")
+    pw_ = W - 2 * (yb0 - fb)
+    yy = by0 + 2 * (kb * bw + 34) + 4
+    s.rect(tx, yy, kb * bl, kb * pw_ * 0.28, stroke=BOT, sw=2, fill="#fdf3e3")
+    s.text(tx + kb * bl / 2, yy + kb * pw_ * 0.28 + 14, f"BOTTOM PANEL {bl:.0f} x {pw_:.0f}, drawn cut short", size=11, anchor="middle")
+    s.text(bx, by0 - 14, "Flat blanks (dashed = routed fold lines)", size=12, weight="bold")
+
+    cx = tx + kb * bl + 50
+    notes = [
+        (LID, "Shell (black): the top with all four sides\nfolded down 3 in, from a 24 in square. The\nsides carry the outer bearing blocks. It\ncould be turned over to be the bottom; then\nthe wheels need slots in it."),
+        (BAF, "Baffle (purple), one per side: a separate Z,\ndrawn in thicker 8 gauge. It carries the motor\nand the inner bearing blocks. Top flange\nriveted to the shell."),
+        (BOT, "Bottom panel (orange): flat, screwed into\nrivet nuts in the baffles' lower flanges. It\ncarries nothing, so it comes off freely."),
+        (RED, "Wheels, belts and pulleys are open from\nbelow: no slots, and nothing is trapped."),
+        (SOFT, "The two bearings of an axle are on two parts\nagain. But shell and baffles are riveted for\ngood, so they act as one unit. Rivet with the\naxles in place, or drill through afterwards."),
+    ]
+    yy = by0 + 4
+    for col, tx_ in notes:
+        s.rect(cx, yy - 10, 10, 10, fill=col, stroke=col)
+        s.text(cx + 18, yy, tx_, size=11.5)
+        yy += (tx_.count("\n") + 1) * 14.5 + 16
+    s.save("8_baffle")
+
+
 if __name__ == "__main__":
     power()
     side()
@@ -616,3 +852,5 @@ if __name__ == "__main__":
     pinwheel()
     six_wheel()
     frame()
+    pods()
+    baffle()

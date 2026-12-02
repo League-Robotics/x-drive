@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1010" viewBox="0 0 1240 1010">
+<rect width="1240" height="1010" fill="white"/>
+<text x="24.0" y="34.0" font-size="20" fill="#1f2933" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif">Sketch 8: shell and inner baffles (mock-up)</text>
+<text x="24.0" y="56.0" font-size="12" fill="#6b7785" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Top: cut across the robot at the centre axle, seen from the front. Bottom: the flat blanks. Sizes in mm; most are guesses.</text>
+<line x1="50.0" y1="450.0" x2="1164.0" y2="450.0" stroke="#6b7785" stroke-width="1.5"/>
+<rect x="447.0" y="240.0" width="150.0" height="124.0" rx="0" fill="#f1f8f3" fill-opacity="1" stroke="#1e7d45" stroke-width="1" stroke-dasharray="5 3"/>
+<rect x="617.0" y="240.0" width="150.0" height="124.0" rx="0" fill="#f1f8f3" fill-opacity="1" stroke="#1e7d45" stroke-width="1" stroke-dasharray="5 3"/>
+<text x="607.0" y="264.0" font-size="11" fill="#1e7d45" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">packs (behind the cut)</text>
+<rect x="176.6" y="246.0" width="60.0" height="204.0" rx="6" fill="#8d99a6" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<rect x="242.6" y="322.0" width="16.0" height="52.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<rect x="260.6" y="322.0" width="16.0" height="52.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<line x1="154.6" y1="348.0" x2="305.2" y2="348.0" stroke="#1f2933" stroke-width="3"/>
+<rect x="154.6" y="320.0" width="16.0" height="56.0" rx="0" fill="white" fill-opacity="1" stroke="#b3261e" stroke-width="1.5"/>
+<rect x="282.6" y="320.0" width="16.0" height="56.0" rx="0" fill="white" fill-opacity="1" stroke="#b3261e" stroke-width="1.5"/>
+<rect x="150.0" y="231.4" width="4.6" height="152.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1"/>
+<rect x="298.6" y="236.0" width="6.6" height="158.0" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<rect x="305.2" y="236.0" width="50.0" height="6.6" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<rect x="258.6" y="387.4" width="40.0" height="6.6" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<circle cx="330.2" cy="233.7" r="4.0" fill="#b3261e" stroke="#b3261e" stroke-width="1.5"/>
+<circle cx="278.6" cy="396.3" r="4.0" fill="#b26a00" stroke="#1f2933" stroke-width="1.5"/>
+<rect x="305.2" y="310.5" width="233.0" height="75.0" rx="4" fill="white" fill-opacity="1" stroke="#6b7785" stroke-width="1.5"/>
+<text x="421.7" y="352.0" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">motor 5202</text>
+<rect x="977.4" y="246.0" width="60.0" height="204.0" rx="6" fill="#8d99a6" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<rect x="955.4" y="322.0" width="16.0" height="52.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<rect x="937.4" y="322.0" width="16.0" height="52.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<line x1="1059.4" y1="348.0" x2="908.8" y2="348.0" stroke="#1f2933" stroke-width="3"/>
+<rect x="1043.4" y="320.0" width="16.0" height="56.0" rx="0" fill="white" fill-opacity="1" stroke="#b3261e" stroke-width="1.5"/>
+<rect x="915.4" y="320.0" width="16.0" height="56.0" rx="0" fill="white" fill-opacity="1" stroke="#b3261e" stroke-width="1.5"/>
+<rect x="1059.4" y="231.4" width="4.6" height="152.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1"/>
+<rect x="908.8" y="236.0" width="6.6" height="158.0" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<rect x="858.8" y="236.0" width="50.0" height="6.6" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<rect x="915.4" y="387.4" width="40.0" height="6.6" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1"/>
+<circle cx="883.8" cy="233.7" r="4.0" fill="#b3261e" stroke="#b3261e" stroke-width="1.5"/>
+<circle cx="935.4" cy="396.3" r="4.0" fill="#b26a00" stroke="#1f2933" stroke-width="1.5"/>
+<rect x="675.8" y="310.5" width="233.0" height="75.0" rx="4" fill="white" fill-opacity="1" stroke="#6b7785" stroke-width="1.5"/>
+<text x="792.3" y="352.0" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">motor 5202</text>
+<rect x="150.0" y="231.4" width="914.0" height="4.6" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1"/>
+<rect x="258.6" y="394.0" width="696.8" height="4.6" rx="0" fill="#b26a00" fill-opacity="1" stroke="#b26a00" stroke-width="1"/>
+<rect x="327.0" y="151.4" width="560.0" height="80.0" rx="0" fill="none" fill-opacity="1" stroke="#1c64b0" stroke-width="2" stroke-dasharray="10 4"/>
+<text x="607.0" y="195.4" font-size="11" fill="#1c64b0" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">10-inch rack, 280 wide (cut off)</text>
+<line x1="150.0" y1="107.4" x2="1064.0" y2="107.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="150.0" y1="102.4" x2="150.0" y2="112.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="1064.0" y1="102.4" x2="1064.0" y2="112.4" stroke="#6b7785" stroke-width="1"/>
+<text x="607.0" y="100.4" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">shell 457 outside (18 in)</text>
+<line x1="154.6" y1="482.0" x2="298.6" y2="482.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="154.6" y1="477.0" x2="154.6" y2="487.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="298.6" y1="477.0" x2="298.6" y2="487.0" stroke="#6b7785" stroke-width="1"/>
+<text x="226.6" y="498.0" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">channel 72</text>
+<line x1="258.6" y1="530.0" x2="955.4" y2="530.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="258.6" y1="525.0" x2="258.6" y2="535.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="955.4" y1="525.0" x2="955.4" y2="535.0" stroke="#6b7785" stroke-width="1"/>
+<text x="607.0" y="546.0" font-size="11" fill="#6b7785" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">bottom panel 348, flat, screwed on</text>
+<line x1="106.0" y1="383.4" x2="106.0" y2="231.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="101.0" y1="383.4" x2="111.0" y2="383.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="101.0" y1="231.4" x2="111.0" y2="231.4" stroke="#6b7785" stroke-width="1"/>
+<text x="98.0" y="311.4" font-size="11" fill="#6b7785" text-anchor="end" font-weight="normal" font-family="Helvetica, Arial, sans-serif">shell side 76</text>
+<line x1="106.0" y1="450.0" x2="106.0" y2="383.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="101.0" y1="450.0" x2="111.0" y2="450.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="101.0" y1="383.4" x2="111.0" y2="383.4" stroke="#6b7785" stroke-width="1"/>
+<text x="98.0" y="420.7" font-size="11" fill="#6b7785" text-anchor="end" font-weight="normal" font-family="Helvetica, Arial, sans-serif">33</text>
+<line x1="1108.0" y1="450.0" x2="1108.0" y2="231.4" stroke="#6b7785" stroke-width="1"/>
+<line x1="1103.0" y1="450.0" x2="1113.0" y2="450.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="1103.0" y1="231.4" x2="1113.0" y2="231.4" stroke="#6b7785" stroke-width="1"/>
+<text x="1116.0" y="344.7" font-size="11" fill="#6b7785" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">top 109</text>
+<line x1="607.0" y1="394.0" x2="607.0" y2="236.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="602.0" y1="394.0" x2="612.0" y2="394.0" stroke="#6b7785" stroke-width="1"/>
+<line x1="602.0" y1="236.0" x2="612.0" y2="236.0" stroke="#6b7785" stroke-width="1"/>
+<text x="615.0" y="319.0" font-size="11" fill="#6b7785" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">baffle 79</text>
+<text x="367.2" y="252.0" font-size="11" fill="#b3261e" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">rivets</text>
+<text x="333.2" y="416.0" font-size="11" fill="#b26a00" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">screw into a rivet nut</text>
+<polygon points="177.4,620.0 341.9,620.0 341.9,647.4 369.2,647.4 369.2,811.9 341.9,811.9 341.9,839.2 177.4,839.2 177.4,811.9 150.0,811.9 150.0,647.4 177.4,647.4" fill="#eef2f6" stroke="#1f2933" stroke-width="2"/>
+<line x1="177.4" y1="647.4" x2="177.4" y2="811.9" stroke="#1f2933" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="177.4" y1="647.4" x2="341.9" y2="647.4" stroke="#1f2933" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="341.9" y1="647.4" x2="341.9" y2="811.9" stroke="#1f2933" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="177.4" y1="811.9" x2="341.9" y2="811.9" stroke="#1f2933" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="259.6" y="715.6" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">SHELL</text>
+<text x="259.6" y="730.0" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">610 x 610</text>
+<text x="259.6" y="744.4" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">(24 x 24 in)</text>
+<text x="259.6" y="758.7" font-size="11.5" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">11 gauge</text>
+<rect x="419.2" y="620.0" width="162.9" height="44.6" rx="0" fill="#f3eefa" fill-opacity="1" stroke="#6b3fa0" stroke-width="2"/>
+<line x1="419.2" y1="629.0" x2="582.1" y2="629.0" stroke="#6b3fa0" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="419.2" y1="657.4" x2="582.1" y2="657.4" stroke="#6b3fa0" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="500.7" y="678.6" font-size="11" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">BAFFLE 452 x 124, 8 gauge</text>
+<rect x="419.2" y="698.6" width="162.9" height="44.6" rx="0" fill="#f3eefa" fill-opacity="1" stroke="#6b3fa0" stroke-width="2"/>
+<line x1="419.2" y1="707.6" x2="582.1" y2="707.6" stroke="#6b3fa0" stroke-width="1" stroke-dasharray="6 4"/>
+<line x1="419.2" y1="736.1" x2="582.1" y2="736.1" stroke="#6b3fa0" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="500.7" y="757.3" font-size="11" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">BAFFLE 452 x 124, 8 gauge</text>
+<rect x="419.2" y="781.3" width="162.9" height="35.1" rx="0" fill="#fdf3e3" fill-opacity="1" stroke="#b26a00" stroke-width="2"/>
+<text x="500.7" y="830.4" font-size="11" fill="#1f2933" text-anchor="middle" font-weight="normal" font-family="Helvetica, Arial, sans-serif">BOTTOM PANEL 452 x 348, drawn cut short</text>
+<text x="150.0" y="606.0" font-size="12" fill="#1f2933" text-anchor="start" font-weight="bold" font-family="Helvetica, Arial, sans-serif">Flat blanks (dashed = routed fold lines)</text>
+<rect x="632.1" y="614.0" width="10.0" height="10.0" rx="0" fill="#1f2933" fill-opacity="1" stroke="#1f2933" stroke-width="1.5"/>
+<text x="650.1" y="624.0" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Shell (black): the top with all four sides</text>
+<text x="650.1" y="638.4" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">folded down 3 in, from a 24 in square. The</text>
+<text x="650.1" y="652.8" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">sides carry the outer bearing blocks. It</text>
+<text x="650.1" y="667.1" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">could be turned over to be the bottom; then</text>
+<text x="650.1" y="681.5" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">the wheels need slots in it.</text>
+<rect x="632.1" y="702.5" width="10.0" height="10.0" rx="0" fill="#6b3fa0" fill-opacity="1" stroke="#6b3fa0" stroke-width="1.5"/>
+<text x="650.1" y="712.5" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Baffle (purple), one per side: a separate Z,</text>
+<text x="650.1" y="726.9" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">drawn in thicker 8 gauge. It carries the motor</text>
+<text x="650.1" y="741.2" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">and the inner bearing blocks. Top flange</text>
+<text x="650.1" y="755.6" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">riveted to the shell.</text>
+<rect x="632.1" y="776.5" width="10.0" height="10.0" rx="0" fill="#b26a00" fill-opacity="1" stroke="#b26a00" stroke-width="1.5"/>
+<text x="650.1" y="786.5" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Bottom panel (orange): flat, screwed into</text>
+<text x="650.1" y="800.9" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">rivet nuts in the baffles' lower flanges. It</text>
+<text x="650.1" y="815.2" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">carries nothing, so it comes off freely.</text>
+<rect x="632.1" y="836.0" width="10.0" height="10.0" rx="0" fill="#b3261e" fill-opacity="1" stroke="#b3261e" stroke-width="1.5"/>
+<text x="650.1" y="846.0" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">Wheels, belts and pulleys are open from</text>
+<text x="650.1" y="860.4" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">below: no slots, and nothing is trapped.</text>
+<rect x="632.1" y="881.0" width="10.0" height="10.0" rx="0" fill="#6b7785" fill-opacity="1" stroke="#6b7785" stroke-width="1.5"/>
+<text x="650.1" y="891.0" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">The two bearings of an axle are on two parts</text>
+<text x="650.1" y="905.4" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">again. But shell and baffles are riveted for</text>
+<text x="650.1" y="919.8" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">good, so they act as one unit. Rivet with the</text>
+<text x="650.1" y="934.1" font-size="11.5" fill="#1f2933" text-anchor="start" font-weight="normal" font-family="Helvetica, Arial, sans-serif">axles in place, or drill through afterwards.</text>
+</svg>

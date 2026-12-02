@@ -1,0 +1,26 @@
+{
+  "variant": "nextgen_base",
+  "title": "Next-gen base, mock-up v1",
+  "sub": "Shell with four folded sides, a thicker Z baffle each side for the motor and inner bearings, and a flat bottom panel. Six wheels: rubber in the centre, omnis at the corners, one motor and two belt loops per side. Sheet parts have square corners: no bend radius. Not a cutting file.",
+  "groups": [
+    { "name": "Folded aluminium", "items": [
+      { "id": "shell", "label": "Shell (top and four sides)", "note": "24 in square, 3 in sides folded down, 11 gauge (2.3, from memory). Outside 457.2 square (Eric: FTC 18 in). Deck top 109.3 above the floor. Hole in the deck over the packs. Side holes for the axles.", "move": 1.0, "meshes": [["shell", "#9aa5b1"]] },
+      { "id": "baffles", "label": "Baffles × 2", "note": "A Z each side, 8 gauge (3.3, from memory), 79 high, 451.6 long. Top flange 25 toward the middle, riveted to the shell. Bottom flange 20 toward the wheel, takes the bottom panel. Motor holes: 4 × M4 on a 16 square (goBILDA spec sheet).", "move": 0.3, "meshes": [["baffle_r", "#6b3fa0"], ["baffle_l", "#6b3fa0"]] },
+      { "id": "bottom", "label": "Bottom panel", "note": "Flat, 348.6 × 451.6, 11 gauge. Screwed into rivet nuts in the baffles' bottom flanges. 25.7 above the floor.", "move": -1.2, "meshes": [["bottom", "#b26a00"]] }
+    ]},
+    { "name": "Drive (stand-ins)", "items": [
+      { "id": "traction", "label": "Traction wheels × 2", "note": "102 across (Eric measured 101 to 103); 30 wide is a GUESS. Centre axle 51 above the floor.", "move": -0.3, "meshes": [["traction", "#3a424a"]] },
+      { "id": "omni", "label": "Omni wheels × 4", "note": "Same diameter (Eric). Drawn 3 higher than the centre wheels: the drop is a GUESS. Roller shape is only a picture.", "move": -0.3, "meshes": [["omni", "#e0a84a"]] },
+      { "id": "motors", "label": "Motors × 2", "note": "goBILDA 5202-0002-0019: 116.5 long, 37.5 across, 6 mm shaft 24 long (spec sheet). Face bolted to the baffle. 69 between their tails. The shaft does NOT reach the wheel: the coupler is not designed.", "move": 0, "meshes": [["motors", "#f2c230"]] },
+      { "id": "belts", "label": "Belts and pulleys", "note": "Two loops a side: centre to front, centre to rear. Pulley 26 × 8 and belt are GUESSES.", "move": -0.3, "meshes": [["belts", "#1f2933"]] },
+      { "id": "axles", "label": "Axles × 6", "note": "8 mm, a GUESS. End axles 60 in from the front and back (our pick).", "move": -0.3, "meshes": [["axles", "#c0c6cc"]] },
+      { "id": "blocks", "label": "Bearing blocks × 12", "note": "Both blocks of an axle are inside the wheel channel (Eric). 8 × 40 × 28 is a GUESS: the real part is not chosen.", "move": -0.3, "meshes": [["blocks", "#b3261e"]] }
+    ]},
+    { "name": "Carried", "items": [
+      { "id": "packs", "label": "Makita packs × 2", "note": "75 × 113 × 62 from a retail listing, on a 15 mount (GUESS), under the rear rack. They come up through the hole in the deck.", "move": 0.5, "meshes": [["packs", "#1e7d45"]] },
+      { "id": "racks", "label": "10-inch racks × 2", "note": "280 × 200 × 274 each, from a retail listing. Posts and plates only. The rear rack has no bottom shelf (Eric).", "mode": "ghost", "move": 2.0, "meshes": [["racks", "#1c64b0"]] }
+    ]}
+  ],
+  "axes": "<b>x</b> to the right<br><b>y</b> forward<br><b>z</b> up; 0 is the floor",
+  "status": "<b>Eric's numbers:</b> 18 in square, 3 in folds from 24 in stock, wheel diameter, both bearing blocks inside the channel, two belt loops a side.<br><b>Vendor:</b> motor.<br><b>Guessed:</b> sheet thicknesses, wheel width, bearing blocks, pulleys, axles, centre drop, channel width 72.<br><b>Open:</b> motor-to-wheel coupler, belt tension, real bearing blocks."
+}
