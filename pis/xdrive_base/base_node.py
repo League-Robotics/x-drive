@@ -137,7 +137,7 @@ class Base:
         self.logf = open(a.log, 'w') if a.log else None
         if self.logf:
             self.logf.write('wall,state,x,y,th,vx,vy,wz,rx,ry,rth,spx,spy,spw,ux,uy,uw,w0,w1,w2,w3,'
-                            'm0,m1,m2,m3,bno,diff,guard,tick_ms\n')
+                            'm0,m1,m2,m3,bno,diff,guard,tick_ms,upx,upy,gyx,gyy,lax,lay,imu_new\n')
 
     # ── hub ────────────────────────────────────────────────────────────
     def open_session(self):
@@ -470,7 +470,12 @@ class Base:
                     f'{self.est.vx:.4f},{self.est.vy:.4f},{self.est.wz:.4f},{r[0]:.5f},{r[1]:.5f},{r[2]:.5f},'
                     f'{sp[0]:.4f},{sp[1]:.4f},{sp[2]:.4f},{u[0]:.4f},{u[1]:.4f},{u[2]:.4f},'
                     + ','.join(f'{o:.0f}' for o in out) + ',' + ','.join(str(m) for m in mv)
-                    + f',{self.check.bno:.5f},{diff:.5f},{scale:.2f},{dt * 1000:.1f}\n')
+                    + f',{self.check.bno:.5f},{diff:.5f},{scale:.2f},{dt * 1000:.1f}'
+                    # Which way is up as the hub's IMU sees it (chip x, y; the floor's slope under the
+                    # robot, plus how the hub is mounted), roll and pitch rates, and acceleration with
+                    # gravity taken out: for the floor map (pis/tools/floor_map.py).
+                    + (lambda q: f',{2 * (q[1] * q[3] - q[0] * q[2]):.5f},{2 * (q[2] * q[3] + q[0] * q[1]):.5f}')(imu.quat)
+                    + f',{imu.gyro[0]:.2f},{imu.gyro[1]:.2f},{imu.lin_accel[0]:.2f},{imu.lin_accel[1]:.2f},{int(fresh_imu)}\n')
                 if tick % 25 == 0:
                     self.logf.flush()
             self.stop.wait(max(0.0, period - dt))

@@ -69,6 +69,8 @@
     <div class="chip"><b>room round robot</b><span id="n-clear">–</span></div>
     <div class="chip"><b>seeing with</b><span id="n-sens">–</span></div>
     <div class="chip"><b>place in shop</b><span id="n-anchor">–</span></div>
+    <div class="chip"><b>floor</b><span id="n-floor">–</span></div>
+    <label class="chip" title="Grey lines: floor height contours. Yellow to red: the four wheels cannot all bear. Small squares: how to stand there."><input type="checkbox" id="c-floor" checked> floor map</label>
   </div>
   <div id="navview" class="drive"><canvas id="nav"></canvas></div>
   <div id="navhelp"></div>
@@ -91,7 +93,7 @@ const deg = r => r * 180 / Math.PI;
 // ── Tabs: Drive (click the map to send the robot there), Routes (the tour), Cameras ──
 let tab = 'drive';
 const HELP = {
-  drive: 'Click anywhere on the map and the robot plans a path there and follows it. Green line: the path (bright ahead, dim behind). Green cells: what the lidar sees now. Purple cells: things the depth camera sees standing on the floor. Red tint: outside the allowed area. Red cross: where the path is blocked. North is up; the grid is 1 m.',
+  drive: 'Click anywhere on the map and the robot plans a path there and follows it. Green line: the path (bright ahead, dim behind). Green cells: what the lidar sees now. Purple cells: things the depth camera sees standing on the floor. Red tint: outside the allowed area. Red cross: where the path is blocked. Grey lines: contours of the floor's height, from the robot's tilt. Yellow to red patches: floor so warped that the four wheels cannot all bear at once; the small squares there show how the robot turns itself to cross them (its wheels' square lined up with the fold). North is up; the grid is 1 m.',
   routes: 'The tour: stops along the middle of every aisle, in the order they are visited (numbered, joined by the dashed line). Start the tour and the robot goes round them, and round again, until Stop. The solid green line is the path it is following now.',
 };
 function setTab(t) {
@@ -278,7 +280,7 @@ function drawRobot(g, X, Y, pose) {
 }
 
 // ── Navigation map: the shop frame, what the navigator sees and plans ──
-let nav = null, navBase = null, navBaseT = 0, tour = null, navXf = null;
+let nav = null, navBase = null, navBaseT = 0, tour = null, navXf = null, navFloor = null;
 async function post(url, body) {
   try { const r = await fetch(url, {method: 'POST', body: JSON.stringify(body || {})}); return await r.json(); } catch (e) { return null; }
 }
@@ -292,6 +294,7 @@ function drawNav() {
   const X = x => ox + (x - x0) * s, Y = y => oy + (y1 - y) * s;
   navXf = {x: u => x0 + (u - ox) / s, y: v => y1 - (v - oy) / s};
   if (navBase) { g.imageSmoothingEnabled = false; g.drawImage(navBase, X(x0), Y(y1), (x1 - x0) * s, (y1 - y0) * s); }
+  if (navFloor && $('c-floor').checked) { g.imageSmoothingEnabled = true; g.drawImage(navFloor, X(x0), Y(y1), (x1 - x0) * s, (y1 - y0) * s); }
   g.strokeStyle = 'rgba(110,168,254,.28)'; g.lineWidth = 1; g.beginPath();
   for (let x = Math.ceil(x0); x <= x1; x++) { g.moveTo(X(x), Y(y0)); g.lineTo(X(x), Y(y1)); }
   for (let y = Math.ceil(y0); y <= y1; y++) { g.moveTo(X(x0), Y(y)); g.lineTo(X(x1), Y(y)); }
@@ -332,7 +335,10 @@ async function pollNav() {
         setChip('n-sens', both ? 'lidar + depth' : sn.lidar ? 'lidar only' : sn.depth ? 'depth only' : 'nothing', both ? 'ok' : sn.lidar || sn.depth ? 'warn' : 'bad');
         const L = nav.loc || {};
         setChip('n-anchor', L.known ? 'known (lidar on the saved grid, fit ' + (L.score || 0).toFixed(2) + ')' : 'lost: looking for myself' + (L.score ? ' (best fit ' + L.score + ')' : ''), L.known ? (L.score < 0.6 ? 'warn' : 'ok') : 'bad');
-        if (!navBase || Date.now() - navBaseT > 60000) { navBaseT = Date.now(); const im = new Image(); im.onload = () => { navBase = im; }; im.src = '/api/nav/base.png?t=' + navBaseT; }
+        if (!navBase || Date.now() - navBaseT > 60000) { navBaseT = Date.now(); const im = new Image(); im.onload = () => { navBase = im; }; im.src = '/api/nav/base.png?t=' + navBaseT;
+          const fi = new Image(); fi.onload = () => { navFloor = fi; }; fi.src = '/api/nav/floor.png?t=' + navBaseT; }
+        const F = nav.floor || {};
+        setChip('n-floor', !F.have ? 'not surveyed' : F.aligned ? 'squared up: ' + F.aligned[1].toFixed(1) + ' mm under the wheels' : F.here ? F.here[1].toFixed(1) + ' mm under the wheels here' : 'no survey here', F.aligned ? 'warn' : '');
       } catch (e) { nav = null; setChip('n-state', 'not answering', 'bad'); }
       drawNav();
     }

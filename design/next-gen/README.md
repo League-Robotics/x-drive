@@ -391,6 +391,149 @@ so the network switch and all power conversion should live in the base.
   stand-ins. From the model: deck top 109.3, shell lower edge 33.1, bottom
   panel 348.6 x 451.6 at 25.7 above the floor, 69 between the motor tails.
 
+- 2026-12-01 (Eric): **use the real wheel CAD; all axles on one line.** The
+  omni is the goBILDA 96 mm Omni Wheel, 14 mm bore, 50A (3624-0014-0096,
+  $21.99, 119 g). The drive wheels are 103 across (Eric), so all six axles
+  go on one line and the diameters give the height difference. This replaces
+  "omnis the same diameter" and the guessed 3 mm drop above.
+  (Ours) The omni's STEP is in `../vendor/gobilda/`: 96 across, 24.4 wide.
+  Axles at 51.5 put the omnis 3.5 above the floor. Model v2: deck top 108.3,
+  shell lower edge 32.1. The omni has a 14 mm bore, so it needs a hub to go
+  on an axle. The drive wheel's part is not identified; it is still a plain
+  103 x 30 cylinder in the model. The viewer uses a thinned copy of the omni
+  mesh (`../tools/decimate_stl.py`).
+
+- 2026-12-01 (Eric): **packs slide out of the back, and show.** They sit
+  right at the back, slide out horizontally, and the whole pack is visible
+  from behind. Eric supplied the pack's CAD (Makita LXT 18 V 5 Ah, copied to
+  `../vendor/makita/`) and a picture of the bought holder; the holder's deck
+  adds about 18 to the pack's height. This replaces "up through a hole in
+  the deck under the rear rack", so the rear rack keeps its bottom shelf.
+  (Ours) From the CAD the pack is 116 x 75 x 65.6, so pack plus holder is
+  83.6 tall. To fit that, the deck's underside went up to 110 (deck top
+  112.3) and the bottom panel down to 23.7 above the floor. Model v3 hangs
+  the holders under the deck, rails up, which is our pick and differs from
+  the earlier "upside down on the base": bolted to the bottom panel, the
+  packs and their wiring would come away with the panel. The rear side of
+  the shell has a 170 wide opening below the holders. Robot height is now
+  about 443 with one 4U rack and the lidar.
+
+- 2026-12-01 (Eric): **timing pulleys: 30-tooth XL, bolted to the wheels.**
+  Like the STL Eric supplied (`../vendor/pulley/stl/Imperial-XL-30T.stl`)
+  but without its large collar; probably a hub pulley of the ServoCity kind
+  (https://www.servocity.com/timing-hub-pulley/).
+  (Ours) From the STL: 55.6 over the flanges, 20.5 wide without the collar;
+  pitch diameter 48.5. A pulley on each face of the centre wheel makes the
+  wheel channel 91 wide (it was 72), so the bottom panel is 270.6 wide and
+  the motor tails are 31 apart. The pulley flange is 23.7 above the floor.
+  The baffle became a C, both flanges toward the middle, because a flange
+  under the pulleys would hit them. The omnis are 24 wide against the drive
+  wheel's guessed 30, so their pulleys need a 3 spacer.
+
+- 2026-12-01 (Eric): **real motor CAD in the model.** goBILDA's STEP for
+  5202-0002-0019 is in `../vendor/gobilda/` (downloaded from
+  https://www.gobilda.com/content/step_files/5202-0002-0019.zip). It
+  matches the spec sheet: 116.7 behind the mounting face, 37.5 across,
+  shaft 24. Model v4. The viewer pages now have a "Next-gen base" tab
+  (`../viewer/template.html`), so the base can be reached from the others.
+
+- 2026-12-01 (Eric): **maybe buy AndyMark AM14U plates for the rails.**
+  End plate am-3920 (https://andymark.com/products/am14u-family-end-plate):
+  $37, 5052 aluminium 0.125 in thick, 31 in long, 3.34 in high, flanges
+  1.375 and 2.125 in, 2.3 lb, 0.201 in holes on a 1/2 x 1 in spacing.
+  Cross plate am-3974
+  (https://andymark.com/products/am14u-family-cross-plate): $39, same
+  material and thickness, 24 in long, 2.935 in high, 2.5 in overall width,
+  1.35 lb. Both in stock on 2026-12-01.
+  (Ours, corrected the same day from AndyMark's layout prints, which are on
+  each page's Documentation tab; copies and the STEP files are in
+  `../vendor/andymark/`.) The end plate is a C: 3.34 in (84.6 in the STEP) over the
+  outside of its flanges and 3.080 in (78.2) between them, flanges 1.375 in (34.9) and 2.125 in (54.0) on the same side, 0.13 thick,
+  31 in long, 0.210 holes at 0.5 in along both flanges. The cross plate is a
+  Z: web 2.935 in (74.5), flanges 1.000 in (25.4) and 1.750 in (44.5) on
+  opposite sides, 0.13 thick, 22 in long on the print (the page says 24),
+  0.210 holes on a 1 in grid in the web and a 1.125 in hole in its middle.
+  Each plate gives one 18 in rail. The cross plate is the Z baffle of
+  sketch 8 ready-made, but 74.5 high against the 84 the model had, which
+  was set by the pack plus its holder (83.6).
+
+- 2026-12-01 (Eric): **the packs hang from the top plate, through the
+  bottom.** The holder bolts to the top plate. Cut out the bottom panel and
+  let the pack hang down: to grip a pack your hand has to get round it, so
+  having it open from below is better. This settles where the holders go
+  and removes the pack as the thing that sets the frame's height.
+  (Ours) Model v5: each baffle is a bought am-3974 cross plate cut to
+  451.6, short flange up and toward the wheel (riveted to the deck), long
+  flange down and toward the middle (takes the bottom panel). For the motor
+  to clear that bottom flange (3.1) the deck's underside came down to 101,
+  deck top 103.3, so the two 103 drive wheels get a slot each in the deck.
+  The cut comes off one end of the plate so its 1.125 in hole lands 53.6
+  ahead of the motor; centred, the hole would take out the motor's two upper
+  screw holes. Packs: underside 17.4 above the floor, bottom panel cut out
+  170 x 128 at the back. Bottom panel 24.2 above the floor. Robot height
+  about 434 with one 4U rack and the lidar. The shell is still folded; what
+  the end plate is for is not settled.
+
+- 2026-12-01 (Eric): **maybe the end plates as the outer rails, instead of
+  bends.** (Ours) Modelled as v6, and it works: an am-3920 end plate each
+  side, cut from 31 in to 18 in, web outside, both flanges inward. Short
+  flange (34.9) on top, riveted to the top plate; long flange (54.0)
+  underneath. The top plate is then flat and nothing in the frame is
+  folded. Costs: the long flange lies where the wheels are, so it needs
+  three notches about 20 deep and 85 to 95 long; it rides 16.4 above the
+  floor, the lowest part of the frame; the outer pulley had to move 3 in
+  from the rail so the drive wheel clears the top flange (1.8), which makes
+  the channel 94 and leaves 23.5 between the motor tails; the front and back
+  of the frame are open. Bought frame parts: 2 end plates and 2 cross
+  plates, $152 before shipping. Not decided.
+
+- 2026-12-01 (Eric): **could the end rails be flipped, and the wheels moved
+  down a little, to avoid the notches?** (Ours, worked out in numbers, not
+  modelled.) Flipped, the short flange (34.9) is underneath and stops 1.8
+  short of the wheels, so no notch; the long flange (54.0) is on top and
+  must clear the 103 wheels, which puts the rail at about 23.6 to 108.2
+  above the floor and the top plate's underside at 108.2 (it is 101 in v6).
+  Two things then collide. (1) The 30-tooth pulleys are 55.6 over their
+  flanges and reach down to 23.7, but the rail's bottom flange now reaches
+  up to 26.8 under the outer pulleys. Pulley flanges of about 46 or less
+  clear it: 24 teeth or fewer, by our estimate from the 30-tooth STL.
+  (2) A cross-plate baffle hanging from a top plate at 108.2 puts its
+  bottom flange 1.3 into the motor's gearbox. An end plate used as the
+  baffle (a C, 84.6) clears the motor by 8.7. So: four end plates ($148),
+  outer ones flipped, pulleys of 24 teeth or fewer on the outer loops, and
+  there are no notches and no slots in the top plate; packs 24.6 above the
+  floor. Also found: the motor is only 32 across for its first 41.8 (the
+  gearbox), which is the part over the cross plate's flange, so in v6 the
+  top plate could go up to 105.5 and lose its wheel slots. Not decided.
+
+- 2026-12-01 (Eric): **smaller pulleys are fine; build the flipped-rail
+  version.** (Ours) Model v7. Outer rails: am-3920 end plates, long flange
+  on top 2 over the drive wheels, short flange underneath 23.6 above the
+  floor and 1.8 short of the wheels. No notches, and no slots in the top
+  plate. Top plate underside 108.2, top 110.5. Outer belt loops (centre to
+  front): 24-tooth pulleys, drawn as the 30-tooth STL shrunk to 0.8, a
+  stand-in; they must be 46 or less over the flanges. Inner loops stay
+  30-tooth. One change from what we proposed: the baffles are still am-3974
+  cross plates, not end plates. End-plate baffles have a 54 flange that
+  runs into the pack holders at the top or the packs at the bottom. The
+  cross plate fits if a 1/8 x 1 in flat bar goes between its top flange and
+  the top plate, which drops it 3.2 so the gearbox clears its bottom flange
+  by 1.9. Bottom panel 28.2 above the floor, packs 24.6, robot about 442
+  with one 4U rack and the lidar. Frame parts to buy: 2 end plates, 2 cross
+  plates ($152), plus two 18 in lengths of 1/8 x 1 in flat bar.
+
+- 2026-12-01 (Eric): **the base plate goes all the way across the bottom,
+  with holes cut in it.** (Ours) Model v8. The base plate is the full 457.2
+  square, 21.3 above the floor, with a hole for each wheel (38 x 101 for the
+  drive wheels, 32 x 92 for the omnis) and the 170 x 128 cut-out under the
+  packs. Rails and baffles both stand on it. The baffle is 10.0 shorter
+  than the rail, so the bar between its top flange and the top plate is now
+  3/8 x 1 in (9.5) plus a 0.5 shim, not 1/8 in; the gearbox clears the
+  baffle's bottom flange by 8.7. A 30-tooth pulley's flange would touch the
+  base plate (0.1 gap), so all pulleys are now 24-tooth. The wheel channels
+  are no longer open underneath: belts and pulleys are reached through the
+  wheel holes or by taking the base plate off.
+
 - 2026-11-30 (Eric): **wheels out to the edges of the FTC envelope.** The
   rule, from the 2025-2026 (DECODE) Competition Manual, R101: the robot must
   start "fully self-contained within an 18 in. (45.70 cm) wide, by 18 in.

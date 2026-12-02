@@ -476,11 +476,40 @@ class Sensors:
                         cam = (C[0, 3], C[1, 3], math.atan2(Sd[1, 0], Sd[0, 0]))
         drive = self.drive[1] if now - self.drive[0] < 2.5 else None
         nav.refresh_static()
+        nav.refresh_floor()
         cmd = nav.tick(now, pose, lidar, depth, drive, dt, origin, cam)
+        self.floor_log(now, ob, loc, nav, cmd)
         if cmd is not None:
             m = Twist()
             m.linear.x, m.linear.y, m.angular.z = float(cmd[0]), float(cmd[1]), float(cmd[2])
             self.vel_pub.publish(m)
+
+    def floor_log(self, now, ob, loc, nav, cmd):
+        """A line per tick while the robot is being driven or has just been: odometry pose, the
+        odometry -> shop transform, and which way is up by the 3D camera's accelerometer. Joined
+        by time with the drive node's own log (wheel speeds, hub IMU) to map the floor's slope and
+        where the wheels slip: pis/tools/floor_map.py."""
+        if cmd is not None and any(cmd):
+            self.floor_t = now
+        if ob is None or loc.O is None or now - getattr(self, 'floor_t', 0.0) > 3.0:
+            return
+        f = getattr(self, 'floor_f', None)
+        if f is None:
+            f = self.floor_f = open(self.args.floor_log, 'a')
+            if f.tell() == 0:
+                f.write('wall,ox,oy,oth,Ox,Oy,Orot,score,state,cx,cy,cw,bias,aligned,goal,upx,upy,upz\n')
+        up = (0.0, 0.0, 0.0)
+        recent = [a for a in list(self.acc) if now - a[0] < 0.3]
+        if len(recent) >= 5:
+            t = self.tf(BASE, recent[-1][1])
+            if t is not None:
+                up = t[:3, :3] @ np.mean([a[2] for a in recent], axis=0)
+        c = cmd or (0.0, 0.0, 0.0)
+        f.write('%.3f,%.4f,%.4f,%.5f,%.4f,%.4f,%.5f,%.3f,%s,%.3f,%.3f,%.3f,%.3f,%d,%d,%.4f,%.4f,%.4f\n' % (
+            now, ob[0, 3], ob[1, 3], math.atan2(ob[1, 0], ob[0, 0]), loc.O[0], loc.O[1], loc.O[2], loc.score,
+            nav.state, c[0], c[1], c[2], nav.bias if now < nav.bias_until else 0.0, 1 if nav.aligned else 0,
+            len(nav.queue), up[0], up[1], up[2]))
+        f.flush()
 
     def fit_anchor(self, apply=True):
         """Fit SLAM's map to the count grid (navigator.match_anchor). Sets the anchor, marked
@@ -583,7 +612,7 @@ def make_handler(sensors):
                     sensors.grid.set_anchor({'x': float(a_['x']), 'y': float(a_['y']), 'rot': float(a_['rot']),
                                              'rms': a_.get('rms'), 'n': a_.get('n'), 'slam': sensors.slam_instance()})
                 self.send(json.dumps(sensors.grid.info()['anchor']).encode(), 'application/json')
-            elif self.path.split('?')[0] in ('/api/nav/goto', '/api/nav/tour', '/api/nav/stop', '/api/nav/fit') and sensors.nav:
+            elif self.path.split('?')[0] in ('/api/nav/goto', '/api/nav/tour', '/api/nav/stop', '/api/nav/fit', '/api/nav/floor') and sensors.nav:
                 n = int(self.headers.get('Content-Length', 0))
                 a_ = json.loads(self.rfile.read(n)) if 0 < n < 100000 else {}
                 what = self.path.split('?')[0].rsplit('/', 1)[1]
@@ -591,11 +620,14 @@ def make_handler(sensors):
                     sensors.nav.stop('stopped from the page')
                     sensors.vel_pub.publish(Twist())
                 elif what == 'goto':
-                    sensors.nav.goto(a_['points'] if 'points' in a_ else [(a_['x'], a_['y'])], loop=bool(a_.get('loop')))
+                    sensors.nav.goto(a_['points'] if 'points' in a_ else [(a_['x'], a_['y'])], loop=bool(a_.get('loop')),
+                                     spin=bool(a_.get('spin')))
                 elif what == 'tour':
-                    pts = a_.get('points') or sensors.nav.tour_points()
+                    pts = a_.get('points') or sensors.nav.tour_points(float(a_.get('spacing', 0.9)))
                     if pts:
-                        sensors.nav.goto(pts, loop=bool(a_.get('loop', True)))
+                        sensors.nav.goto(pts, loop=bool(a_.get('loop', True)), spin=bool(a_.get('spin')))
+                elif what == 'floor':             # {use: true|false}: square up to the surveyed floor, or not
+                    sensors.nav.use_floor = bool(a_.get('use', True))
                 elif what == 'fit':               # 'Find myself': drop the place in the shop and fit a scan afresh
                     sensors.nav.stop('finding myself')
                     sensors.loc.O = None
@@ -641,6 +673,11 @@ def make_handler(sensors):
                     self.send(json.dumps(out).encode(), 'application/json')
                 elif path == '/api/nav/base.png' and sensors.nav:
                     self.send(sensors.nav.base_image(), 'image/png')
+                elif path == '/api/nav/floor.png' and sensors.nav:
+                    try:
+                        self.send(open(os.path.join(sensors.args.grid_dir, 'floor.png'), 'rb').read(), 'image/png')
+                    except OSError:
+                        self.send(b'no floor map yet', 'text/plain', 404)
                 elif path == '/api/nav/tour' and sensors.nav:
                     self.send(json.dumps(sensors.nav.tour_points()).encode(), 'application/json')
                 elif path == '/api/plan':
@@ -684,6 +721,8 @@ def main():
     ap.add_argument('--grid-dir', default='/var/lib/golem_grid', help="where the count grids are kept ('' = no grids)")
     ap.add_argument('--allowed', default='/var/lib/golem_grid/allowed.npz',
                     help='where the robot may be: a mask on the 1 cm shop grid (pis/tools/grid_draw.py)')
+    ap.add_argument('--floor-log', default='/var/lib/golem_grid/floor_log.csv',
+                    help='pose and tilt while driving, for the floor map (pis/tools/floor_map.py)')
     ap.add_argument('--fit-score', type=float, default=1.0,
                     help="accept a fit of SLAM's map to the count grid at or above this (2 = perfect)")
     ap.add_argument('--no-flip', dest='flip', action='store_false', help='camera is mounted upright')

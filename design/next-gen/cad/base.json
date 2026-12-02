@@ -1,26 +1,201 @@
 {
   "variant": "nextgen_base",
-  "title": "Next-gen base, mock-up v1",
-  "sub": "Shell with four folded sides, a thicker Z baffle each side for the motor and inner bearings, and a flat bottom panel. Six wheels: rubber in the centre, omnis at the corners, one motor and two belt loops per side. Sheet parts have square corners: no bend radius. Not a cutting file.",
+  "title": "Next-gen base, mock-up v8",
+  "sub": "No folded parts and no notches: a flat top plate and a flat base plate, both the full 18 in square, with a bought AndyMark end plate each side as the outer rail and a bought AndyMark cross plate each side as the baffle between them. Six wheels through holes in the base plate: rubber in the centre, omnis at the corners, one motor and two XL belt loops per side. Both packs hang from the top plate and slide out of the back. Not a cutting file.",
   "groups": [
-    { "name": "Folded aluminium", "items": [
-      { "id": "shell", "label": "Shell (top and four sides)", "note": "24 in square, 3 in sides folded down, 11 gauge (2.3, from memory). Outside 457.2 square (Eric: FTC 18 in). Deck top 109.3 above the floor. Hole in the deck over the packs. Side holes for the axles.", "move": 1.0, "meshes": [["shell", "#9aa5b1"]] },
-      { "id": "baffles", "label": "Baffles × 2", "note": "A Z each side, 8 gauge (3.3, from memory), 79 high, 451.6 long. Top flange 25 toward the middle, riveted to the shell. Bottom flange 20 toward the wheel, takes the bottom panel. Motor holes: 4 × M4 on a 16 square (goBILDA spec sheet).", "move": 0.3, "meshes": [["baffle_r", "#6b3fa0"], ["baffle_l", "#6b3fa0"]] },
-      { "id": "bottom", "label": "Bottom panel", "note": "Flat, 348.6 × 451.6, 11 gauge. Screwed into rivet nuts in the baffles' bottom flanges. 25.7 above the floor.", "move": -1.2, "meshes": [["bottom", "#b26a00"]] }
-    ]},
-    { "name": "Drive (stand-ins)", "items": [
-      { "id": "traction", "label": "Traction wheels × 2", "note": "102 across (Eric measured 101 to 103); 30 wide is a GUESS. Centre axle 51 above the floor.", "move": -0.3, "meshes": [["traction", "#3a424a"]] },
-      { "id": "omni", "label": "Omni wheels × 4", "note": "Same diameter (Eric). Drawn 3 higher than the centre wheels: the drop is a GUESS. Roller shape is only a picture.", "move": -0.3, "meshes": [["omni", "#e0a84a"]] },
-      { "id": "motors", "label": "Motors × 2", "note": "goBILDA 5202-0002-0019: 116.5 long, 37.5 across, 6 mm shaft 24 long (spec sheet). Face bolted to the baffle. 69 between their tails. The shaft does NOT reach the wheel: the coupler is not designed.", "move": 0, "meshes": [["motors", "#f2c230"]] },
-      { "id": "belts", "label": "Belts and pulleys", "note": "Two loops a side: centre to front, centre to rear. Pulley 26 × 8 and belt are GUESSES.", "move": -0.3, "meshes": [["belts", "#1f2933"]] },
-      { "id": "axles", "label": "Axles × 6", "note": "8 mm, a GUESS. End axles 60 in from the front and back (our pick).", "move": -0.3, "meshes": [["axles", "#c0c6cc"]] },
-      { "id": "blocks", "label": "Bearing blocks × 12", "note": "Both blocks of an axle are inside the wheel channel (Eric). 8 × 40 × 28 is a GUESS: the real part is not chosen.", "move": -0.3, "meshes": [["blocks", "#b3261e"]] }
-    ]},
-    { "name": "Carried", "items": [
-      { "id": "packs", "label": "Makita packs × 2", "note": "75 × 113 × 62 from a retail listing, on a 15 mount (GUESS), under the rear rack. They come up through the hole in the deck.", "move": 0.5, "meshes": [["packs", "#1e7d45"]] },
-      { "id": "racks", "label": "10-inch racks × 2", "note": "280 × 200 × 274 each, from a retail listing. Posts and plates only. The rear rack has no bottom shelf (Eric).", "mode": "ghost", "move": 2.0, "meshes": [["racks", "#1c64b0"]] }
-    ]}
+    {
+      "name": "Frame",
+      "items": [
+        {
+          "id": "shell",
+          "label": "Top plate",
+          "note": "Flat, 457.2 square (Eric: FTC 18 in), 11 gauge (2.3, from memory). Top 110.5 above the floor. Riveted to the rails' top flanges and, through the spacer bars, to the baffles. No slots. The front and back of the frame are open.",
+          "move": 1.0,
+          "meshes": [
+            [
+              "shell",
+              "#9aa5b1"
+            ]
+          ]
+        },
+        {
+          "id": "rails",
+          "label": "Outer rails × 2 (AndyMark am-3920)",
+          "note": "Bought: AM14U Family End Plate, a C in 0.125 in 5052, 84.6 high, from AndyMark's CAD, cut from 31 in to 18 in. Web on the outside, both flanges inward. Flipped (Eric): long flange (54.0) on top, 2 over the drive wheels, riveted to the top plate. Short flange (34.9) underneath, on the base plate; it stops 1.8 short of the wheels, so no notches. Axle holes are ours, to drill.",
+          "move": 0.6,
+          "meshes": [
+            [
+              "rail_r",
+              "#4f7cac"
+            ],
+            [
+              "rail_l",
+              "#4f7cac"
+            ]
+          ]
+        },
+        {
+          "id": "baffles",
+          "label": "Baffles × 2 (AndyMark am-3974)",
+          "note": "Bought: AM14U Family Cross Plate, a Z in 0.125 in 5052, 74.5 high, from AndyMark's CAD, cut from 22 in to 18 in. It stands on the base plate: long flange at the bottom, toward the middle; short flange at the top, toward the wheel. All the cut comes off one end so its 1.125 in hole is 50.8 ahead of the motor. Axle and motor holes are ours, to drill. The motor's gearbox clears the bottom flange by 8.7.",
+          "move": 0.3,
+          "meshes": [
+            [
+              "baffle_r",
+              "#6b3fa0"
+            ],
+            [
+              "baffle_l",
+              "#6b3fa0"
+            ]
+          ]
+        },
+        {
+          "id": "spacers",
+          "label": "Spacer bars × 2",
+          "note": "The baffle is 10.0 shorter than the rail, so a bar fills the gap between its top flange and the top plate: 3/8 × 1 in aluminium flat bar (9.5) and a 0.5 shim, 18 in long. OUR ADDITION, not an AndyMark part.",
+          "move": 0.45,
+          "meshes": [
+            [
+              "spacers",
+              "#c0c6cc"
+            ]
+          ]
+        },
+        {
+          "id": "bottom",
+          "label": "Base plate",
+          "note": "Flat, 457.2 square, all the way across the bottom (Eric), 11 gauge. 21.3 above the floor: the lowest part of the frame. A hole for each wheel: 38 × 101 for the drive wheels, 32 × 92 for the omnis. Screwed to the rails' and baffles' bottom flanges. Cut out at the back, 170 × 128, under the packs.",
+          "move": -1.2,
+          "meshes": [
+            [
+              "bottom",
+              "#b26a00"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Drive (stand-ins)",
+      "items": [
+        {
+          "id": "traction",
+          "label": "Traction wheels × 2",
+          "note": "103 across (Eric). The part is not identified, so this is a plain cylinder; 30 wide is a GUESS. Axle 51.5 above the floor.",
+          "move": -0.3,
+          "meshes": [
+            [
+              "traction",
+              "#3a424a"
+            ]
+          ]
+        },
+        {
+          "id": "omni",
+          "label": "Omni wheels × 4",
+          "note": "goBILDA 3624-0014-0096, 96 across, 24 wide, 14 bore, from goBILDA's CAD (mesh thinned for this page). All six axles are on one line (Eric), so the omnis ride 3.5 above the floor.",
+          "move": -0.3,
+          "meshes": [
+            [
+              "omni",
+              "#e0a84a"
+            ]
+          ]
+        },
+        {
+          "id": "motors",
+          "label": "Motors × 2",
+          "note": "goBILDA 5202-0002-0019 (312 RPM, 19.2:1), from goBILDA's own CAD: 116.7 long behind the mounting face, 37.5 across, 6 mm D shaft 24 long. Face bolted to the baffle, shaft through it. 23.5 between their tails. The shaft does NOT reach the wheel: the coupler is not designed.",
+          "move": 0,
+          "meshes": [
+            [
+              "motors",
+              "#f2c230"
+            ]
+          ]
+        },
+        {
+          "id": "belts",
+          "label": "XL pulleys and belts",
+          "note": "All pulleys 24-tooth, drawn as Eric's 30-tooth STL shrunk to 0.8 across: a STAND-IN. They must be 46 or less over the flanges to clear the rail's bottom flange and the base plate. Pulleys sit against the wheel faces (Eric). Outer loop to the front wheel, inner loop to the rear. Belts 9.5 wide, plain bands.",
+          "move": -0.3,
+          "meshes": [
+            [
+              "belts",
+              "#1f2933"
+            ]
+          ]
+        },
+        {
+          "id": "axles",
+          "label": "Axles × 6",
+          "note": "8 mm, a GUESS. End axles 60 in from the front and back (our pick).",
+          "move": -0.3,
+          "meshes": [
+            [
+              "axles",
+              "#c0c6cc"
+            ]
+          ]
+        },
+        {
+          "id": "blocks",
+          "label": "Bearing blocks × 12",
+          "note": "Both blocks of an axle are inside the wheel channel (Eric). 8 × 40 × 28 is a GUESS: the real part is not chosen. Channel is 94 wide: block, 5 gap, pulley, wheel, pulley, 2 gap, block.",
+          "move": -0.3,
+          "meshes": [
+            [
+              "blocks",
+              "#b3261e"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Carried",
+      "items": [
+        {
+          "id": "packs",
+          "label": "Makita packs × 2",
+          "note": "Makita LXT 18 V 5 Ah from the CAD Eric supplied: 116 × 75 × 65.6. They hang from holders on the top plate (Eric), latch end at the back, and slide out backward. Underside 24.6 above the floor, 1 above the base plate's top face; the plate is cut out under them.",
+          "move": 0,
+          "meshes": [
+            [
+              "packs",
+              "#3a424a"
+            ]
+          ]
+        },
+        {
+          "id": "holders",
+          "label": "Battery holders × 2",
+          "note": "Stand-in for the bought holder in Eric's picture: only an 84 × 96 block, 18 thick (Eric: it adds about 18 to the pack's height). Bolted under the deck (Eric).",
+          "move": 0.5,
+          "meshes": [
+            [
+              "holders",
+              "#1e8a8a"
+            ]
+          ]
+        },
+        {
+          "id": "racks",
+          "label": "10-inch racks × 2",
+          "note": "280 × 200 × 274 each, from a retail listing. Posts and plates only.",
+          "mode": "ghost",
+          "move": 2.0,
+          "meshes": [
+            [
+              "racks",
+              "#1c64b0"
+            ]
+          ]
+        }
+      ]
+    }
   ],
   "axes": "<b>x</b> to the right<br><b>y</b> forward<br><b>z</b> up; 0 is the floor",
-  "status": "<b>Eric's numbers:</b> 18 in square, 3 in folds from 24 in stock, wheel diameter, both bearing blocks inside the channel, two belt loops a side.<br><b>Vendor:</b> motor.<br><b>Guessed:</b> sheet thicknesses, wheel width, bearing blocks, pulleys, axles, centre drop, channel width 72.<br><b>Open:</b> motor-to-wheel coupler, belt tension, real bearing blocks."
+  "status": "<b>Eric, 2026-12-01:</b> drive wheels 103, all axles on one line, packs hang from the deck through a cut-out in the bottom and slide out the back, holder adds 18, 30-tooth XL pulleys bolted to the wheels, AndyMark plates.<br><b>Vendor CAD:</b> motors, omni wheels, pack, pulley, baffles, outer rails.<br><b>Stand-ins:</b> 24-tooth pulleys.<br><b>Guessed:</b> plate thickness, drive wheel shape and width, bearing blocks, axles.<br><b>Open:</b> which drive wheel, motor-to-wheel coupler, belt tension, real bearing blocks."
 }

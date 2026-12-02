@@ -23,11 +23,13 @@ def main():
     ap.add_argument('name'); ap.add_argument('xy', nargs='*', type=float)
     ap.add_argument('--base', default='http://192.168.4.100'); ap.add_argument('--tour', action='store_true')
     ap.add_argument('--secs', type=float, default=120.0)
+    ap.add_argument('--spin', action='store_true', help='a full turn at every stop (floor survey)')
+    ap.add_argument('--spacing', type=float, default=0.9, help='m between the stops of the tour')
     a = ap.parse_args()
     if a.tour:
-        call(a.base + '/api/nav/tour', {'loop': False})
+        call(a.base + '/api/nav/tour', {'loop': False, 'spin': a.spin, 'spacing': a.spacing})
     else:
-        call(a.base + '/api/nav/goto', {'points': list(zip(a.xy[::2], a.xy[1::2]))})
+        call(a.base + '/api/nav/goto', {'points': list(zip(a.xy[::2], a.xy[1::2])), 'spin': a.spin})
     rows, paths, t0, last = [], [], time.time(), None
     try:
         while time.time() - t0 < a.secs:
@@ -41,7 +43,7 @@ def main():
                              n['clearance'], d['guard'], d['battery_mv'], int(n['sensors']['lidar']), int(n['sensors']['depth']), n['note']])
             if n['path'] and (not paths or n['path'][-1] != paths[-1][-1] or len(n['path']) != len(paths[-1])):
                 paths.append(n['path'])
-            key = (n['state'], n['note'], tuple(n['goal'] or ()))
+            key = (n['state'], '' if n['state'] == 'turning' else n['note'], tuple(n['goal'] or ()))
             if key != last:
                 last = key; print(f'{t:6.1f}s {n["state"]:9s} goal {n["goal"]} {n["note"]}', flush=True)
             if n['goal'] is None and t > 1.0:
