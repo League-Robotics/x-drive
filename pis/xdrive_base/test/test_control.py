@@ -193,3 +193,24 @@ def test_slip_detector_and_recovery():
     r.start(goal, (0, 0, 0)); r.start(goal, (0, 0, 0))
     assert r.start(goal, (0, 0, 0)) is None                    # out of tries
 
+
+
+def test_traction_seeker_turns_until_grip_and_holds():
+    from control import TractionSeeker
+    sk = TractionSeeker()
+    t, out = 0.0, []
+    # fl and rr spin 600 counts/s faster than the motion calls for; the robot makes a third of the speed asked
+    for i in range(40):
+        t += 0.04
+        out.append(sk.update(t, 0.04, [900, 20, 20, 900], [300, 20, 20, 300], True, 0.3))
+    assert out[0] is None and sk.active and out[-1] == sk.w
+    # grip comes back
+    for i in range(10):
+        t += 0.04
+        r = sk.update(t, 0.04, [310, 20, 20, 310], [300, 20, 20, 300], True, 0.9)
+    assert not sk.active and r == 0.0 and sk.count == 1
+    # speeding up with nothing wrong: wheels lead, but the robot is making its speed
+    sk.reset()
+    for i in range(40):
+        t += 0.04
+        assert sk.update(t + 5, 0.04, [900, 20, 20, 900], [300, 20, 20, 300], True, 0.9) is None

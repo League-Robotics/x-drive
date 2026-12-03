@@ -1,0 +1,32 @@
+---
+- name: /etc/ros and /etc/systemd/system.conf.d
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: [/etc/ros, /etc/systemd/system.conf.d]
+
+- name: Fast DDS profile that keeps DDS on the wired network
+  ansible.builtin.template:
+    src: fastdds_wired.xml.j2
+    dest: "{{ ros_wired_profile }}"
+    mode: "0644"
+  notify: Restart ROS units
+
+- name: Every systemd service gets the profile
+  ansible.builtin.copy:
+    dest: /etc/systemd/system.conf.d/ros-wired.conf
+    mode: "0644"
+    content: |
+      # Managed by Ansible (x-drive pis/ansible/roles/ros_wired).
+      [Manager]
+      DefaultEnvironment=FASTDDS_DEFAULT_PROFILES_FILE={{ ros_wired_profile }}
+  notify:
+    - Re-exec systemd
+    - Restart ROS units
+
+- name: Logins (ssh sessions, tools run by hand) get it too
+  ansible.builtin.lineinfile:
+    path: /etc/environment
+    regexp: '^FASTDDS_DEFAULT_PROFILES_FILE='
+    line: 'FASTDDS_DEFAULT_PROFILES_FILE={{ ros_wired_profile }}'

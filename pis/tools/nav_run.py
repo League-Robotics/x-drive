@@ -10,6 +10,9 @@ import argparse, csv, io, json, math, time, urllib.request
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / 'scratch'
+# The tour's twelve stops (GET /api/nav/tour from stop 1, 2026-12-02), for laps that can be compared.
+LAP = [[-0.47, 0.02], [-0.67, -0.88], [-0.67, -1.78], [-1.57, -1.88], [-2.52, -1.83], [-2.62, -0.93], [-2.62, 0.47],
+       [-2.52, 1.62], [-0.77, 1.62], [0.73, 0.02], [1.68, 0.12], [0.28, -1.93]]
 
 
 def call(url, body=None, raw=False):
@@ -25,11 +28,22 @@ def main():
     ap.add_argument('--secs', type=float, default=120.0)
     ap.add_argument('--spin', action='store_true', help='a full turn at every stop (floor survey)')
     ap.add_argument('--spacing', type=float, default=0.9, help='m between the stops of the tour')
+    ap.add_argument('--vmax', type=float, help='top speed for this run, m/s')
+    ap.add_argument('--lap', action='store_true', help='the standard tour, stop 1 to the last and back to 1 (fixed order, whatever the start)')
+    ap.add_argument('--no-floor', action='store_true', help='do not square up to the surveyed floor')
+    ap.add_argument('--flyby', action='store_true', help='pass within 25 cm of each stop but the last without stopping')
+    ap.add_argument('--pursuit', action='store_true', help='the old follower: aim at a point ahead on the path')
+    ap.add_argument('--diagonal', action='store_true', help='the old way: face along the path and move any way across the body')
+    ap.add_argument('--v-rough', type=float, help='speed over uneven floor, m/s')
     a = ap.parse_args()
-    if a.tour:
-        call(a.base + '/api/nav/tour', {'loop': False, 'spin': a.spin, 'spacing': a.spacing})
+    call(a.base + '/api/nav/floor', {'use': not a.no_floor, 'v_rough': a.v_rough, 'drive4': not a.diagonal, 'track': not a.pursuit})
+    if a.lap:
+        pts = LAP
+        call(a.base + '/api/nav/goto', {'points': pts + pts[:1], 'vmax': a.vmax, 'flyby': a.flyby})
+    elif a.tour:
+        call(a.base + '/api/nav/tour', {'loop': False, 'spin': a.spin, 'spacing': a.spacing, 'vmax': a.vmax})
     else:
-        call(a.base + '/api/nav/goto', {'points': list(zip(a.xy[::2], a.xy[1::2])), 'spin': a.spin})
+        call(a.base + '/api/nav/goto', {'points': list(zip(a.xy[::2], a.xy[1::2])), 'spin': a.spin, 'vmax': a.vmax})
     rows, paths, t0, last = [], [], time.time(), None
     try:
         while time.time() - t0 < a.secs:
@@ -68,7 +82,7 @@ def main():
     p2.imshow(mpimg.imread(io.BytesIO(call(a.base + '/api/nav/base.png', raw=True)), format='png'), extent=[x0, x1, y0, y1])
     for k, p in enumerate(paths): p2.plot([q[0] for q in p], [q[1] for q in p], color='#12a36d', lw=1.5, label='planned paths' if k == 0 else None)
     p2.plot([r[4] for r in rows], [r[5] for r in rows], color='#e0592a', lw=1.2, label='track (pose from lidar on the grid)')
-    p2.set_xlim(-3.4, 2.9); p2.set_ylim(-2.8, 2.6); p2.legend(loc='lower left'); p2.set_title('shop frame, north up, m')
+    p2.set_xlim(-3.4, max(4.2, max(r[4] for r in rows) + 0.6)); p2.set_ylim(-2.8, max(2.6, max(r[5] for r in rows) + 0.6)); p2.set_aspect('equal'); p2.legend(loc='lower left'); p2.set_title('shop frame, m: right is true north, up is true west')
     fig.tight_layout(); fig.savefig(OUT / f'nav_{a.name}.png', dpi=110)
     dist = sum(math.hypot(b[4] - c[4], b[5] - c[5]) for b, c in zip(rows, rows[1:]))
     print(f'{rows[-1][0]:.1f} s, {dist:.2f} m, mean {dist / max(rows[-1][0], 1e-6):.2f} m/s, end state {n["state"]} {n["note"]}, '

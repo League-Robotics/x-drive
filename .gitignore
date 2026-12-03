@@ -20,3 +20,6 @@ design/vendor/*/stl/
 design/viewer/stl/
 design/viewer/stl_base/
 design/viewer/stl_lidar/
+
+# pis: test charts, logs and data from robot runs (kept locally, not in git)
+pis/scratch/

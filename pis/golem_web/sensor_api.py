@@ -180,7 +180,7 @@ class Sensors:
         c = self.color_bgr()
         if view == 'color':
             img = c
-        elif view in ('depth', 'overlay'):
+        elif view in ('depth', 'overlay', 'combo'):
             d = self.depth_mm()
             if d is None:
                 return None
@@ -190,6 +190,11 @@ class Sensors:
                     return None
                 mix = cv2.addWeighted(c, 0.5, img, 0.5, 0)
                 img = np.where(ok[:, :, None], mix, c)
+            elif view == 'combo':                # colour, depth over it, and the lidar's hits on top
+                if c is None or c.shape[:2] != d.shape:
+                    return None
+                mix = cv2.addWeighted(c, 0.55, img, 0.45, 0)
+                img = self.lidar_on_color(np.ascontiguousarray(np.where(ok[:, :, None], mix, c)))
         elif view == 'lidar':
             img = None if c is None else self.lidar_on_color(c.copy())
         else:
@@ -228,7 +233,7 @@ class Sensors:
             / (self.args.depth_max - self.args.depth_min)
         cols = cv2.applyColorMap((255 - n * 255).astype(np.uint8).reshape(-1, 1), cv2.COLORMAP_TURBO).reshape(-1, 3)
         for x, y, col in zip(u[inside], v[inside], cols):
-            cv2.circle(img, (int(x), int(y)), 3, tuple(int(k) for k in col), -1)
+            cv2.circle(img, (int(x), int(y)), max(3, img.shape[1] // 200), tuple(int(k) for k in col), -1)
         return img
 
     # ── points ──────────────────────────────────────────────
@@ -285,6 +290,97 @@ class Sensors:
             rec['c'] = np.round(rgb * 255)
             return rec.tobytes()
         return np.hstack([p[:, :3].astype(np.float32), rgb]).tobytes()
+
+    # ── drive by clicking the camera picture ────────────────
+    STANDOFF = 0.55          # m short of a wall or object clicked (robot radius 0.24 and a margin)
+    FLOOR_Z = 0.08           # a clicked point this low is the floor
+
+    def pixel_goal(self, u, v, go=True):
+        """A click at (u, v) on the combined view (as shown: turned the right way up) -> a floor goal
+        in the shop frame for the navigator. Floor: that point. Higher (a wall, furniture): the
+        floor STANDOFF short of it, on the line from the robot. No depth there: the pixel's ray
+        followed down to the floor."""
+        d, cam, nav = self.depth_mm(), self.camera(), self.nav
+        if d is None or cam is None:
+            return {'ok': False, 'why': 'no depth image or camera info'}
+        if nav is None or nav.pose is None:
+            return {'ok': False, 'why': 'the robot does not know where it is in the shop'}
+        H, W = d.shape
+        if self.args.flip:
+            u, v = W - 1 - u, H - 1 - v
+        u, v = int(round(min(max(u, 0), W - 1))), int(round(min(max(v, 0), H - 1)))
+        (fx, fy, cx, cy), t = cam
+        L = np.eye(4); L[:3, :3] = self.level()
+        T = L @ t                                            # camera optical -> base_link, levelled
+        win = d[max(0, v - 4):v + 5, max(0, u - 4):u + 5].astype(np.float32)
+        win = win[(win > self.args.depth_min) & (win < self.args.depth_max)]
+        how = 'depth'
+        if win.size >= 5:
+            z = float(np.median(win)) / 1000.0
+            p = T @ np.array([(u - cx) * z / fx, (v - cy) * z / fy, z, 1.0])
+        else:
+            ray = T[:3, :3] @ np.array([(u - cx) / fx, (v - cy) / fy, 1.0])
+            o = T[:3, 3]
+            if ray[2] > -0.02:
+                return {'ok': False, 'why': 'no depth there, and that pixel looks level or up: nothing to drive to'}
+            s = -o[2] / ray[2]
+            if s > 6.0:
+                return {'ok': False, 'why': 'no depth there, and the floor along that ray is %.1f m away' % s}
+            p = np.r_[o + s * ray, 1.0]
+            how = 'ray to the floor (no depth there)'
+        px, py, pz = float(p[0]), float(p[1]), float(p[2])
+        r = math.hypot(px, py)
+        if pz < self.FLOOR_Z:
+            kind, gx, gy = 'floor', px, py
+        else:
+            kind = 'object %.2f m up' % pz
+            k = max(0.0, r - self.STANDOFF) / max(r, 1e-6)
+            gx, gy = px * k, py * k
+        X, Y, th = nav.pose
+        c, s_ = math.cos(th), math.sin(th)
+        goal = (X + c * gx - s_ * gy, Y + s_ * gx + c * gy)
+        out = {'ok': True, 'kind': kind, 'how': how, 'clicked_base': [round(px, 3), round(py, 3), round(pz, 3)],
+               'goal_base': [round(gx, 3), round(gy, 3)], 'goal_shop': [round(goal[0], 3), round(goal[1], 3)],
+               'distance_m': round(math.hypot(gx, gy), 2)}
+        if go and math.hypot(gx, gy) > 0.08:
+            nav.goto([goal])
+        return out
+
+    # ── persistent cloud: what the depth camera has seen over the last few minutes ──
+    PERSIST_VOXEL, PERSIST_SECS, PERSIST_MAX = 0.04, 180.0, 150000
+
+    def persist_tick(self):
+        """Add the depth camera's points to a store of 4 cm cubes in the odometry frame: each cube
+        keeps only its latest point (no pile-up of overlapping points), cubes unseen for
+        PERSIST_SECS drop out. Called twice a second."""
+        raw = self.cloud(step=6, frame=ODOM)
+        if not raw:
+            return
+        a = np.frombuffer(raw, np.float32).reshape(-1, 6)
+        now = time.time()
+        q = np.floor(a[:, :3] / self.PERSIST_VOXEL).astype(np.int64)
+        key = ((q[:, 0] + 50000) * 100000 + (q[:, 1] + 50000)) * 100000 + (q[:, 2] + 50000)
+        st = getattr(self, 'persist', None)
+        if st is None:
+            st = {'k': np.zeros(0, np.int64), 'p': np.zeros((0, 6), np.float32), 't': np.zeros(0)}
+        k = np.r_[key, st['k']]; p = np.r_[a, st['p']]; t = np.r_[np.full(len(key), now), st['t']]
+        _, first = np.unique(k, return_index=True)          # the newest point of each cube comes first
+        keep = first[t[first] > now - self.PERSIST_SECS]
+        if len(keep) > self.PERSIST_MAX:
+            keep = keep[np.argsort(-t[keep])[:self.PERSIST_MAX]]
+        self.persist = {'k': k[keep], 'p': p[keep], 't': t[keep]}
+
+    def persist_cloud(self):
+        """The store, placed in base_link with the pose as it is now, packed (int16 mm, uint8 colour)."""
+        st = getattr(self, 'persist', None)
+        inv = self.tf(BASE, ODOM)
+        if st is None or inv is None or not len(st['k']):
+            return b''
+        xyz = st['p'][:, :3] @ inv[:3, :3].T + inv[:3, 3]
+        rec = np.empty(len(xyz), dtype=[('p', '<i2', 3), ('c', 'u1', 3)])
+        rec['p'] = np.clip(np.round(xyz * 1000), -32768, 32767)
+        rec['c'] = np.round(st['p'][:, 3:] * 255)
+        return rec.tobytes()
 
     def keyframe(self):
         """One still for model building, as a zip: color.png (as the camera gives it, NOT turned
@@ -449,6 +545,22 @@ class Sensors:
             elif rate < 0.6 and self.loc_n % 3 == 0:
                 loc.update(pts[:, :2], pose2d(obs), now)
                 self.loc_scan = scan
+        # Outside the shop the saved grid has little to fit the lidar to, and the OTOS under-reads
+        # distance on the concrete out there (61 % less than the wheels, 2026-12-02), so with 'hold'
+        # on and an anchor tying SLAM's map to the shop, follow SLAM wherever the fit is poor.
+        a = self.grid.anchor
+        here = loc.shop(pose2d(ob)) if ob is not None else None
+        # Only out past the north wall (shop x > 2.55): inside, a bad anchor must never override the
+        # lidar localiser (2026-12-02 it did, and the navigator drove off course).
+        if (getattr(loc, 'hold', False) and a is not None and not a.get('fitted') and ob is not None
+                and here is not None and here[0] > 2.55 and loc.score < 0.45 and rate < 0.6):
+            wm = self.tf(MAP, BASE)
+            if wm is not None:
+                c, s = math.cos(a['rot']), math.sin(a['rot'])
+                sp = (c * wm[0, 3] - s * wm[1, 3] + a['x'], s * wm[0, 3] + c * wm[1, 3] + a['y'],
+                      math.atan2(wm[1, 0], wm[0, 0]) + a['rot'])
+                loc._set_from(sp, pose2d(ob))
+                loc.info = dict(loc.info, how='SLAM (outside)')
         if ob is not None and not loc.lost(now):
             def shop4(m):                      # odom 4x4 -> shop 4x4
                 c, s = math.cos(loc.O[2]), math.sin(loc.O[2])
@@ -497,7 +609,7 @@ class Sensors:
         if f is None:
             f = self.floor_f = open(self.args.floor_log, 'a')
             if f.tell() == 0:
-                f.write('wall,ox,oy,oth,Ox,Oy,Orot,score,state,cx,cy,cw,bias,aligned,goal,upx,upy,upz\n')
+                f.write('wall,ox,oy,oth,Ox,Oy,Orot,score,state,cx,cy,cw,bias,aligned,goal,upx,upy,upz,limit,off\n')
         up = (0.0, 0.0, 0.0)
         recent = [a for a in list(self.acc) if now - a[0] < 0.3]
         if len(recent) >= 5:
@@ -505,10 +617,10 @@ class Sensors:
             if t is not None:
                 up = t[:3, :3] @ np.mean([a[2] for a in recent], axis=0)
         c = cmd or (0.0, 0.0, 0.0)
-        f.write('%.3f,%.4f,%.4f,%.5f,%.4f,%.4f,%.5f,%.3f,%s,%.3f,%.3f,%.3f,%.3f,%d,%d,%.4f,%.4f,%.4f\n' % (
+        f.write('%.3f,%.4f,%.4f,%.5f,%.4f,%.4f,%.5f,%.3f,%s,%.3f,%.3f,%.3f,%.3f,%d,%d,%.4f,%.4f,%.4f,%s,%.3f\n' % (
             now, ob[0, 3], ob[1, 3], math.atan2(ob[1, 0], ob[0, 0]), loc.O[0], loc.O[1], loc.O[2], loc.score,
             nav.state, c[0], c[1], c[2], nav.bias if now < nav.bias_until else 0.0, 1 if nav.aligned else 0,
-            len(nav.queue), up[0], up[1], up[2]))
+            len(nav.queue), up[0], up[1], up[2], nav.limit if nav.state == 'driving' else nav.state, nav.off_now))
         f.flush()
 
     def fit_anchor(self, apply=True):
@@ -609,9 +721,20 @@ def make_handler(sensors):
                 if a_.get('clear'):
                     sensors.grid.clear_anchor()
                 else:
+                    sensors.grid.count_from_x = float(a_['count_from_x']) if a_.get('count_from_x') is not None else None
                     sensors.grid.set_anchor({'x': float(a_['x']), 'y': float(a_['y']), 'rot': float(a_['rot']),
                                              'rms': a_.get('rms'), 'n': a_.get('n'), 'slam': sensors.slam_instance()})
                 self.send(json.dumps(sensors.grid.info()['anchor']).encode(), 'application/json')
+            elif self.path.split('?')[0] == '/api/nav/turn' and sensors.nav:
+                n = int(self.headers.get('Content-Length', 0))
+                a_ = json.loads(self.rfile.read(n)) if 0 < n < 10000 else {}
+                deg = max(-360.0, min(360.0, float(a_.get('deg', 45))))
+                ok = sensors.nav.turn(deg)
+                self.send(json.dumps({'ok': ok, 'why': '' if ok else 'the robot does not know which way it faces'}).encode(), 'application/json')
+            elif self.path.split('?')[0] == '/api/nav/goto_pixel' and sensors.nav:
+                n = int(self.headers.get('Content-Length', 0))
+                a_ = json.loads(self.rfile.read(n)) if 0 < n < 10000 else {}
+                self.send(json.dumps(sensors.pixel_goal(float(a_['u']), float(a_['v']), go=a_.get('go', True))).encode(), 'application/json')
             elif self.path.split('?')[0] in ('/api/nav/goto', '/api/nav/tour', '/api/nav/stop', '/api/nav/fit', '/api/nav/floor') and sensors.nav:
                 n = int(self.headers.get('Content-Length', 0))
                 a_ = json.loads(self.rfile.read(n)) if 0 < n < 100000 else {}
@@ -621,16 +744,23 @@ def make_handler(sensors):
                     sensors.vel_pub.publish(Twist())
                 elif what == 'goto':
                     sensors.nav.goto(a_['points'] if 'points' in a_ else [(a_['x'], a_['y'])], loop=bool(a_.get('loop')),
-                                     spin=bool(a_.get('spin')))
+                                     spin=bool(a_.get('spin')), vmax=a_.get('vmax'), flyby=bool(a_.get('flyby')))
                 elif what == 'tour':
                     pts = a_.get('points') or sensors.nav.tour_points(float(a_.get('spacing', 0.9)))
                     if pts:
-                        sensors.nav.goto(pts, loop=bool(a_.get('loop', True)), spin=bool(a_.get('spin')))
+                        sensors.nav.goto(pts, loop=bool(a_.get('loop', True)), spin=bool(a_.get('spin')), vmax=a_.get('vmax'), flyby=bool(a_.get('flyby')))
                 elif what == 'floor':             # {use: true|false}: square up to the surveyed floor, or not
                     sensors.nav.use_floor = bool(a_.get('use', True))
+                    sensors.nav.drive4 = bool(a_.get('drive4', True))
+                    sensors.nav.track = bool(a_.get('track', True))
+                    if a_.get('v_rough'):
+                        sensors.nav.v_rough = min(0.5, max(0.05, float(a_['v_rough'])))
+                elif what == 'fit' and 'hold' in a_:      # keep the place by odometry when the fit goes poor (outside)
+                    sensors.loc.hold = bool(a_['hold'])
                 elif what == 'fit':               # 'Find myself': drop the place in the shop and fit a scan afresh
                     sensors.nav.stop('finding myself')
                     sensors.loc.O = None
+                    sensors.loc.hint = (float(a_['x']), float(a_['y'])) if 'x' in a_ else None
                 self.send(json.dumps(sensors.nav.snapshot(time.time())).encode(), 'application/json')
             elif self.path.split('?')[0] == '/api/grid/save' and sensors.grid:
                 sensors.grid.save()
@@ -682,6 +812,8 @@ def make_handler(sensors):
                     self.send(json.dumps(sensors.nav.tour_points()).encode(), 'application/json')
                 elif path == '/api/plan':
                     self.send(sensors.plan[1], 'application/json')
+                elif path == '/api/cloud_persist.bin':
+                    self.send(sensors.persist_cloud(), 'application/octet-stream')
                 elif path == '/api/cloud.bin':
                     q = dict(kv.split('=', 1) for kv in self.path.partition('?')[2].split('&') if '=' in kv)
                     body = sensors.cloud(step=max(1, int(q.get('step', 4))), frame=q.get('frame', BASE),
@@ -750,6 +882,14 @@ def main():
                 node.get_logger().warning(f'nav: {exc!r}', throttle_duration_sec=5.0)
             last = t0
             time.sleep(max(0.0, 0.1 - (time.time() - t0)))
+    def persist_loop():
+        while True:
+            try:
+                sensors.persist_tick()
+            except Exception as exc:
+                node.get_logger().warning(f'persist: {exc!r}', throttle_duration_sec=10.0)
+            time.sleep(0.5)
+    threading.Thread(target=persist_loop, daemon=True).start()
     if sensors.grid:
         threading.Thread(target=grid_loop, daemon=True).start()
         threading.Thread(target=nav_loop, daemon=True).start()

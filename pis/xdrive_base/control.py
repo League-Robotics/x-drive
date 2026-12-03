@@ -352,6 +352,78 @@ class SlipDetector:
         return True
 
 
+class TractionSeeker:
+    """Turn the robot, while it is being driven, to a heading at which all four wheels bear.
+
+    The frame is rigid and the floor is not flat: where the floor is warped under the wheels the
+    robot stands on one diagonal pair and one more wheel. The two wheels of a diagonal pair roll
+    along the same line, so with one pair light the robot can only push along the other pair's
+    line: asked to go any other way it goes slowly and sideways, or the light pair just spins.
+    How warped the floor is under the wheels goes as sin 2(heading - h0): at h0 and every quarter
+    turn from it all four bear. So a good heading is never more than 45 degrees away, and turning
+    toward it shows at once in the wheels.
+
+    Measured here as d = (fl + rr) - (fr + rl) of how much faster each wheel turns than the
+    robot's own motion (from the odometry) calls for: large either way means one pair is spinning.
+    That alone is not enough: speeding up, the wheels lead the measured motion and d passes
+    `on` 15 to 30 % of the time with nothing wrong (laps of 2026-12-02). So it also needs the
+    robot to be making under 60 % of the speed asked for (`speed`: measured / asked).
+    When both hold for `secs`, update() returns a turn rate to use in place of the commanded one;
+    it flips direction once if d grows instead of shrinking; when |d| falls under `off` it holds
+    the heading (returns 0) for `hold` seconds so whoever is steering does not turn straight back.
+    Returns None when it has nothing to say.
+    """
+
+    def __init__(self, on=300.0, off=120.0, secs=0.3, w=0.7, hold=1.5, tau=0.2):
+        self.on, self.off, self.secs, self.w, self.hold, self.tau = on, off, secs, w, hold, tau
+        self.enabled = True
+        self.d = 0.0
+        self.dir = 1.0
+        self.count = self.failed = 0
+        self.reset()
+
+    def reset(self):
+        self.active, self.since, self.hold_until, self.cool_until = False, None, 0.0, 0.0
+        self.flipped, self.turned, self.start_mag, self.t_start = False, 0.0, 0.0, 0.0
+        self.good = 0.0
+
+    def update(self, t, dt, measured, expected, driven, speed=0.0):
+        ex = [abs(m) - abs(e) for m, e in zip(measured, expected)]
+        d = (ex[0] + ex[3]) - (ex[1] + ex[2])
+        self.d += (d - self.d) * min(1.0, dt / self.tau)
+        mag = abs(self.d)
+        if not driven or not self.enabled:
+            self.reset()
+            return None
+        if not self.active:
+            if t < self.hold_until:
+                return 0.0
+            if mag > self.on and speed < 0.6 and t >= self.cool_until:
+                self.since = self.since if self.since is not None else t
+                if t - self.since >= self.secs:
+                    self.active, self.flipped, self.turned = True, False, 0.0
+                    self.start_mag, self.t_start = mag, t
+            else:
+                self.since = None
+            if not self.active:
+                return None
+        self.good = self.good + dt if speed > 0.8 else 0.0
+        if mag < self.off or self.good > 0.3:           # the pair has grip again, or the robot is moving as asked
+            self.active, self.since = False, None
+            self.hold_until = t + self.hold
+            self.count += 1
+            return 0.0
+        self.turned += self.w * dt
+        if not self.flipped and t - self.t_start > 0.6 and mag > 1.2 * self.start_mag:
+            self.dir, self.flipped, self.turned = -self.dir, True, 0.0
+        if self.turned > math.radians(100.0):          # a good heading is within 45: this is not that
+            self.active, self.since = False, None
+            self.cool_until = t + 3.0
+            self.failed += 1
+            return None
+        return self.dir * self.w
+
+
 class Recovery:
     """What to do when a goal stops making progress (wheels slipping, or
     driven without moving): turn in place a little, which moves the wheels

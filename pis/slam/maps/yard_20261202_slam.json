@@ -1,0 +1,13 @@
+{
+ "map": {
+  "w": 361,
+  "h": 536,
+  "res": 0.029999999329447746,
+  "origin": [
+   -4.830353303406669,
+   -11.01745484012044
+  ],
+  "key": "1796249875.316501828"
+ },
+ "note": "slam_toolbox map of 2026-12-02 (shop and the yard patio). PNG row 0 is the top (max y); 255 free, 0 occupied, 128 unknown. Shop frame = R(rot) map + (x, y), rot -3.14054, x -0.310, y 0.460 (from 45 paired poses inside the shop, 2.3 cm rms)."
+}

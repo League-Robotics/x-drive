@@ -1,0 +1,43 @@
+{
+ "camera_height_m": 0.46,
+ "camera_yaw_deg": 272.5,
+ "mirrored": false,
+ "scatter_m": 0.015,
+ "ceiling_m": 2.62,
+ "tag_size_m": 0.155,
+ "tags": {
+  "9": {
+   "x": -3.113,
+   "y": 0.253,
+   "n": 7,
+   "scatter_m": 0.026,
+   "west_m": 1.018,
+   "north_m": -5.613
+  },
+  "10": {
+   "x": -1.065,
+   "y": 1.528,
+   "n": 824,
+   "scatter_m": 0.014,
+   "west_m": 2.293,
+   "north_m": -3.565
+  },
+  "12": {
+   "x": 0.319,
+   "y": -0.189,
+   "n": 876,
+   "scatter_m": 0.013,
+   "west_m": 0.576,
+   "north_m": -2.181
+  },
+  "13": {
+   "x": -0.471,
+   "y": -0.473,
+   "n": 873,
+   "scatter_m": 0.016,
+   "west_m": 0.292,
+   "north_m": -2.971
+  }
+ },
+ "site": "west_m, north_m: from the site origin (tag 2), using shop y -0.765 and x 2.5 for the zero lines"
+}

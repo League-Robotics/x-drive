@@ -35,8 +35,14 @@ import time
 import numpy as np
 
 # Shop frame extent, m. North wall at y = +2.59, south wall at y = -3.81 (6.40 m apart).
-X0, X1 = -4.0, 4.0
-Y0, Y1 = -4.4, 3.2
+X0, X1 = -4.0, 8.0
+Y0, Y1 = -4.4, 12.8
+SHOP_X1 = 4.0         # likewise the shop's old edge to the north; X1 was 4.0 until the yard was mapped
+SHOP_Y1 = 3.2         # the shop itself ends here. Beyond it (to Y1) is the strip outside the yard door,
+                      # which runs on along the shop's outer wall: added 2026-12-02 so the robot can be
+                      # sent out there. Nothing has been counted out there; the grids are just bigger.
+                      # Shop +x is true north (the yard door's side), +y true west (Eric, 2026-12-02):
+                      # the 'x east, y north' above is the floor camera's naming, not the compass.
 Z0, Z1 = -0.10, 2.50
 RES2, RES3 = 0.01, 0.02
 
@@ -51,6 +57,7 @@ class GridMap:
         self.lidar_pass = np.zeros(self.n2, np.uint32)
         self.depth_hit = np.zeros(self.n3, np.uint16)
         self.anchor = None            # {'x', 'y', 'rot', 'epoch', 'rms', 'n', 't'}
+        self.count_from_x = None      # count only at shop x >= this (mapping outside, leaving the shop's counts alone)
         self.stats = {'scans': 0, 'depth_frames': 0, 'lidar_points': 0, 'depth_points': 0, 'saved': 0.0, 'changed': 0.0}
         self.load()
 
@@ -84,6 +91,8 @@ class GridMap:
         ix = np.floor((p[:, 0] - X0) / RES2).astype(np.int64)
         iy = np.floor((p[:, 1] - Y0) / RES2).astype(np.int64)
         ok = (ix >= 0) & (ix < self.n2[1]) & (iy >= 0) & (iy < self.n2[0])
+        if self.count_from_x is not None:
+            ok &= p[:, 0] >= self.count_from_x
         with self.lock:
             np.add.at(self.lidar_hit, (iy[ok], ix[ok]), 1)
             if passes:
@@ -98,6 +107,8 @@ class GridMap:
                     jx = np.floor((q[..., 0] - X0) / RES2).astype(np.int64)
                     jy = np.floor((q[..., 1] - Y0) / RES2).astype(np.int64)
                     use &= (jx >= 0) & (jx < self.n2[1]) & (jy >= 0) & (jy < self.n2[0])
+                    if self.count_from_x is not None:
+                        use &= q[..., 0] >= self.count_from_x
                     flat = np.unique(jy[use] * self.n2[1] + jx[use])                     # a cell once per scan
                     self.lidar_pass.ravel()[flat] += 1
             self.stats['scans'] += 1
@@ -115,6 +126,8 @@ class GridMap:
         iy = np.floor((p[:, 1] - Y0) / RES3).astype(np.int64)
         iz = np.floor((p[:, 2] - Z0) / RES3).astype(np.int64)
         ok = (ix >= 0) & (ix < self.n3[2]) & (iy >= 0) & (iy < self.n3[1]) & (iz >= 0) & (iz < self.n3[0])
+        if self.count_from_x is not None:
+            ok &= p[:, 0] >= self.count_from_x
         flat, cnt = np.unique((iz[ok] * self.n3[1] + iy[ok]) * self.n3[2] + ix[ok], return_counts=True)
         with self.lock:
             g = self.depth_hit.ravel()

@@ -1,0 +1,45 @@
+---
+- name: OpenCV and v4l-utils for the tag reader
+  ansible.builtin.apt:
+    name: [python3-opencv, v4l-utils]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: golem_web directory
+  ansible.builtin.file:
+    path: "{{ golem_web_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: tag_camera.py and floor_lines.py
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../golem_web/{{ item }}"
+    dest: "{{ golem_web_dir }}/{{ item }}"
+    mode: "0644"
+  loop: [tag_camera.py, floor_lines.py]
+  register: _tag_code
+
+- name: Camera calibrations (pis/slam/)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../slam/{{ item }}"
+    dest: "{{ golem_web_dir }}/{{ item }}"
+    mode: "0644"
+  loop: [floorcam_cal.json, ceilingcam_intrinsics.json]
+  register: _tag_cal
+
+- name: One tag reader per camera
+  ansible.builtin.template:
+    src: golem-tags.service.j2
+    dest: "/etc/systemd/system/golem-{{ item.name }}.service"
+    mode: "0644"
+  loop: "{{ golem_web_tag_cameras }}"
+  register: _tag_units
+
+- name: Tag readers on, restarted when anything changed
+  ansible.builtin.systemd:
+    name: "golem-{{ item.name }}.service"
+    state: "{{ 'restarted' if (_tag_code.changed or _tag_cal.changed or _tag_units.changed) else 'started' }}"
+    enabled: true
+    daemon_reload: true
+  loop: "{{ golem_web_tag_cameras }}"

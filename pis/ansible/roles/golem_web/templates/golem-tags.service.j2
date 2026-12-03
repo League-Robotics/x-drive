@@ -1,0 +1,18 @@
+[Unit]
+# Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/golem_web).
+Description=Golem {{ item.name }}: AprilTags{{ ' and floor lines' if item.lines else '' }} from {{ item.device | basename }}
+After=network-online.target
+
+[Service]
+Type=simple
+User={{ golem_web_user }}
+SupplementaryGroups=video
+# /run/golem_{{ item.name }}: tags.json, frame.jpg, full.jpg, served by nginx at /{{ item.name }}/
+RuntimeDirectory=golem_{{ item.name }}
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/python3 -u {{ golem_web_dir }}/tag_camera.py --device {{ item.device }} --size {{ item.size }} --families {{ item.families }} --out-dir /run/golem_{{ item.name }}{{ '' if item.lines else ' --no-lines' }}{{ (' --cal ' ~ golem_web_dir ~ '/' ~ item.cal) if item.cal else '' }}{{ (' --intrinsics ' ~ golem_web_dir ~ '/' ~ item.intrinsics) if item.intrinsics | default('') else '' }}{{ (' --v4l2 ' ~ golem_web_tags_v4l2) if golem_web_tags_v4l2 else '' }}
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

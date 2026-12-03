@@ -1,0 +1,11 @@
+---
+- name: Re-exec systemd
+  ansible.builtin.systemd:
+    daemon_reexec: true
+
+- name: Restart ROS units
+  ansible.builtin.shell: |
+    for u in {{ ros_wired_units | join(' ') }}; do
+      if systemctl is-active --quiet "$u"; then systemctl restart "$u"; echo "restarted $u"; fi
+    done
+  changed_when: true

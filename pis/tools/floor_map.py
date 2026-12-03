@@ -42,7 +42,7 @@ OUT = HERE.parent / 'slam' / 'floor'
 THOR, VIDAR = '192.168.4.156', '192.168.4.144'
 
 # Shop frame and the navigator's 5 cm grid (pis/golem_web/gridmap.py, navigator.py).
-X0, X1, Y0, Y1 = -4.0, 4.0, -4.4, 3.2
+X0, X1, Y0, Y1 = -4.0, 8.0, -4.4, 12.8
 RES = 0.05
 NY, NX = int(round((Y1 - Y0) / RES)), int(round((X1 - X0) / RES))
 A = 0.18                    # the wheels touch the floor at (+-A, +-A) in base_link
@@ -65,7 +65,9 @@ def ssh(host, cmd):
 
 def fetch(name):
     DATA.mkdir(parents=True, exist_ok=True)
-    d = ssh(THOR, 'cat /var/tmp/xdrive_base.csv')
+    # The log before the drive node's last restart too (its header line dropped), oldest first.
+    d = ssh(THOR, 'cat /var/tmp/xdrive_base.csv.prev 2>/dev/null | grep -v "^wall" > /tmp/xd_prev.csv; '
+                  'head -1 /var/tmp/xdrive_base.csv; cat /tmp/xd_prev.csv; tail -n +2 /var/tmp/xdrive_base.csv')
     (DATA / f'floor_{name}_drive.csv').write_bytes(d)
     t0 = float(d.split(b'\n', 2)[1].split(b',')[0])
     n = ssh(VIDAR, "awk -F, 'NR==1 || $1 >= %.0f' /var/lib/golem_grid/floor_log.csv" % (t0 - 5))
@@ -107,7 +109,8 @@ def load(name):
               cmd=np.stack([d[f'w{i}'] for i in range(4)], 1), meas=np.stack([d[f'm{i}'] for i in range(4)], 1),
               up=np.stack([d['upx'], d['upy']], 1), gy=np.hypot(d['gyx'], d['gyy']), la=np.stack([d['lax'], d['lay']], 1),
               new=d['imu_new'] > 0, cam=np.stack([n['upx'][k], n['upy'][k]], 1) / np.maximum(n['upz'][k], 1.0)[:, None],
-              nav=n['state'][k], bias=n['bias'][k], aligned=n['aligned'][k], run=np.full(len(t), name))
+              nav=n['state'][k], limit=n['limit'][k] if 'limit' in n else np.full(len(t), ''),
+              off=n['off'][k] if 'off' in n else np.full(len(t), np.nan), bias=n['bias'][k], aligned=n['aligned'][k], run=np.full(len(t), name))
     return s_
 
 
@@ -307,6 +310,24 @@ def spin_check(S, fl):
     return out
 
 
+def wheel_field(stops, reach=0.45, sigma=0.22):
+    """On the navigator's grid, from the survey's stops: head (rad, 0..pi/2: the heading at which
+    neither diagonal ran light, good every quarter turn) and rough (counts/s the light pair ran
+    ahead at the worst heading). Each cell takes the stops within `reach`, nearer ones counting
+    more; headings are averaged as directions that repeat every quarter turn. NaN beyond reach."""
+    yy, xx = np.mgrid[0:NY, 0:NX]
+    x, y = X0 + (xx + 0.5) * RES, Y0 + (yy + 0.5) * RES
+    z, wsum = np.zeros((NY, NX), complex), np.zeros((NY, NX))
+    for s_ in stops:
+        d2 = (x - s_['x']) ** 2 + (y - s_['y']) ** 2
+        w = np.exp(-d2 / (2 * sigma ** 2)) * (d2 < reach ** 2)
+        z += w * s_['wheel_amp'] * np.exp(4j * math.radians(s_['wheel_head'])); wsum += w
+    ok = wsum > 1e-6
+    head = np.where(ok, (np.angle(z) / 4) % (math.pi / 2), np.nan)
+    rough = np.where(ok, np.abs(z) / np.maximum(wsum, 1e-9), np.nan)          # stops that disagree on the heading cancel
+    return head.astype(np.float32), rough.astype(np.float32)
+
+
 def build(names, align_mm, smooth):
     global S_last
     import matplotlib
@@ -314,6 +335,8 @@ def build(names, align_mm, smooth):
     import matplotlib.pyplot as plt
     runs = [load(n) for n in names]
     S = {k: np.concatenate([r[k] for r in runs]) for k in runs[0]}
+    _, first = np.unique(S['t'], return_index=True)             # two fetches can hold the same ticks
+    S = {k: v[np.sort(first)] for k, v in S.items()}
     print(f'{len(S["t"])} samples, {S["ok"].sum()} with a place in the shop, {(S["ok"] & S["new"]).sum()} with a fresh IMU reading')
     ways = chip_yaw(S)
     for what, ang, coh, n in ways:
@@ -342,9 +365,16 @@ def build(names, align_mm, smooth):
         r = np.corrcoef(np.abs(w_act[moving]), sl[moving])[0, 1]
         r2 = np.corrcoef(w_act[moving], diag[moving])[0, 1]
         print(f'    correlation of |warp at the heading driven| with slip: {r:+.2f}; of signed warp with which diagonal slips: {r2:+.2f}')
-    spin_check(S, fl)
+    stops = spin_check(S, fl)
+    tilt_head, tilt_warp = head, warp
+    head, warp = wheel_field(stops)             # from here on 'warp' is the wheels' measure, counts/s
+    known = np.isfinite(warp)
+    rough_stops = [s_ for s_ in stops if s_['wheel_amp'] >= align_mm]
+    print(f'  {len(stops)} stops; at {len(rough_stops)} the light pair ran {align_mm:g} counts/s or more ahead at the worst heading; '
+          f'{100 * (warp[known] >= align_mm).mean():.0f} % of the surveyed floor is over that')
     OUT.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(OUT / 'floor.npz', head=head, warp=warp, align_mm=align_mm, height_mm=hg.astype(np.float32),
+    np.savez_compressed(OUT / 'floor.npz', head=head, rough=warp, align_at=align_mm, height_mm=hg.astype(np.float32),
+                        tilt_head=tilt_head, tilt_warp_mm=tilt_warp, stops=np.array([[s_[k] for k in ('x', 'y', 'wheel_amp', 'wheel_head', 'wheel_r2', 'map_mm', 'map_head', 'r')] for s_ in stops]),
                         node=NODE, extent=np.array([X0, X1, Y0, Y1]), mount_tilt=b, chip_yaw=alpha, runs=np.array(names))
     # Slip on the 5 cm grid (blurred a little), for the pictures.
     def grid2(mask):
@@ -373,6 +403,7 @@ def build(names, align_mm, smooth):
                     if known[r, c] and warp[r, c] >= align_mm:
                         t = head[r, c] + math.pi / 4 + np.arange(5) * math.pi / 2
                         ax.plot(cx[c] + 0.075 * np.cos(t), cy[r] + 0.075 * np.sin(t), color='#1d1f23', lw=lw * 0.9)
+        ax.plot([s_['x'] for s_ in stops], [s_['y'] for s_ in stops], '.', color='#5a5f66', ms=2.5 * lw)
     fig = plt.figure(figsize=((X1 - X0) / 0.02 / 100, (Y1 - Y0) / 0.02 / 100), dpi=200)
     ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(X0, X1); ax.set_ylim(Y0, Y1); ax.axis('off')
     draw(ax, lw=0.6)
@@ -398,16 +429,50 @@ def build(names, align_mm, smooth):
     fig.colorbar(im, ax=axs[0], shrink=0.7, label='floor height, mm (zero = mean)')
     axs[0].set_title(f'Floor height from the robot\'s tilt, contours every {step:g} mm')
     draw(axs[1], lw=1.0)
-    axs[1].set_title(f'Height contours (grey), where the wheels cannot all bear (yellow {align_mm:g}, orange {1.5 * align_mm:g}, red {2.5 * align_mm:g} mm+),\nand how to stand there (small squares = the wheels\' square)')
+    axs[1].set_title(f'Height contours (grey); where a wheel goes light at the wrong heading (yellow {align_mm:g}, orange {1.5 * align_mm:g},\nred {2.5 * align_mm:g}+ counts/s ahead); how to stand there (small squares = the wheels\' square); dots = survey stops')
     im = axs[2].pcolormesh(cx, cy, 100 * frac, cmap='magma_r', vmin=0, vmax=60, shading='nearest', alpha=0.85)
     fig.colorbar(im, ax=axs[2], shrink=0.7, label='% of driven time with two wheels slipping')
     axs[2].plot(S['x'][S['ok']], S['y'][S['ok']], color='#1b6fd0', lw=0.4, alpha=0.6)
     axs[2].contour(cx, cy, np.where(known, warp, 0), levels=[align_mm], colors='#eb5757', linewidths=1.0)
-    axs[2].set_title('Wheel slip measured (encoders against the OTOS), the track (blue),\nand the edge of the warped floor from the tilt map (red line)')
+    axs[2].set_title('Wheel slip while driving (encoders against the OTOS), the track (blue),\nand the edge of the uneven floor from the turns on the spot (red line)')
     fig.suptitle('Shop floor survey: ' + ', '.join(names), fontsize=13)
     fig.tight_layout(); fig.savefig(HERE.parent / 'scratch' / 'floor_map.png', dpi=100); plt.close(fig)
     print(f'wrote {OUT / "floor.npz"}, {OUT / "floor.png"}, pis/scratch/floor_map.png')
     return S, fl
+
+
+def stats(name, since=None):
+    """One driven run in numbers: time and distance under way, speed, and how much of it two wheels slipped."""
+    S = load(name)
+    if since:
+        k = S['t'] >= since
+        S = {a: v[k] for a, v in S.items()}
+    sl, _, driven = slip(S)
+    mv = S['ok'] & driven
+    dist = float(np.hypot(np.diff(S['x'][S['ok']]), np.diff(S['y'][S['ok']])).sum())
+    secs = float(mv.sum() / 25.0)
+    try:
+        z = np.load(OUT / 'floor.npz')
+        r = np.clip(((S['y'] - Y0) / RES).astype(int), 0, NY - 1), np.clip(((S['x'] - X0) / RES).astype(int), 0, NX - 1)
+        rough = np.nan_to_num(z['rough'][r]) >= float(z['align_at'])
+    except OSError:
+        rough = np.zeros(len(sl), bool)
+    sp = np.hypot(S['vx'], S['vy'])
+    pct = lambda m: round(100 * float((sl[m] > 150).mean()), 1) if m.any() else None
+    out = dict(name=name, secs=round(secs, 1), m=round(dist, 2), mean_v=round(dist / max(secs, 1e-6), 3),
+               top_v=round(float(np.percentile(sp[mv], 98)), 2) if mv.any() else 0,
+               slip_pct=pct(mv), slip_rough_pct=pct(mv & rough), slip_even_pct=pct(mv & ~rough),
+               no_grip_turns=int((np.diff((S['bias'] != 0).astype(int)) > 0).sum()),
+               squared_up_pct=round(100 * float(S['aligned'][mv].mean()), 1) if mv.any() else 0)
+    drv = S['ok'] & (S['nav'] == 'driving') & np.isfinite(S['off'])
+    if drv.any():
+        out['off_path_cm'] = {'rms': round(100 * float(np.sqrt(np.mean(S['off'][drv] ** 2))), 1), 'p95': round(100 * float(np.percentile(S['off'][drv], 95)), 1),
+                              'max': round(100 * float(S['off'][drv].max()), 1)}
+    if mv.any():
+        names, counts = np.unique(S['limit'][S['ok'] & (S['nav'] != 'idle')], return_counts=True)
+        out['held_by_s'] = {str(a): round(float(c) / 25, 1) for a, c in sorted(zip(names, counts), key=lambda q: -q[1]) if a}
+    print(out)
+    return out
 
 
 def push():
@@ -419,13 +484,18 @@ def push():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('what', choices=['fetch', 'build', 'push'])
+    ap.add_argument('what', choices=['fetch', 'build', 'push', 'stats'])
     ap.add_argument('names', nargs='*')
-    ap.add_argument('--align-mm', type=float, default=2.0, help='the navigator squares up to the floor where the warp is over this')
+    ap.add_argument('--align-at', dest='align_mm', type=float, default=45.0,
+                    help='the navigator squares up to the floor where the light wheels ran this many counts/s ahead in the survey')
     ap.add_argument('--smooth', type=float, default=0.3, help='bending penalty of the height fit')
+    ap.add_argument('--since', type=float, help='stats: only ticks from this unix time on')
     a = ap.parse_args()
     if a.what == 'fetch':
         fetch(a.names[0])
+    elif a.what == 'stats':
+        for n_ in a.names:
+            stats(n_, a.since)
     elif a.what == 'build':
         build(a.names, a.align_mm, a.smooth)
     else:

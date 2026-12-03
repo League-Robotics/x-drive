@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Managed by Ansible on {{ inventory_hostname }} (x-drive pis/ansible/roles/ros_wired).
+     The robot's DDS traffic stays on its wired network ({{ ros_wired_interfaces | join(', ') }}):
+     nothing goes out over the Wi-Fi. Loaded by every process through
+     FASTDDS_DEFAULT_PROFILES_FILE (systemd DefaultEnvironment and /etc/environment). -->
+<dds xmlns="http://www.eprosima.com">
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>robot_udp</transport_id>
+        <type>UDPv4</type>
+        <interfaces>
+          <allowlist>
+{% for i in ros_wired_interfaces %}
+            <interface name="{{ i }}"/>
+{% endfor %}
+          </allowlist>
+        </interfaces>
+      </transport_descriptor>
+{% if ros_wired_shm %}
+      <transport_descriptor>
+        <transport_id>robot_shm</transport_id>
+        <type>SHM</type>
+      </transport_descriptor>
+{% endif %}
+    </transport_descriptors>
+    <participant profile_name="robot_wired" is_default_profile="true">
+      <rtps>
+        <useBuiltinTransports>false</useBuiltinTransports>
+        <userTransports>
+          <transport_id>robot_udp</transport_id>
+{% if ros_wired_shm %}
+          <transport_id>robot_shm</transport_id>
+{% endif %}
+        </userTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

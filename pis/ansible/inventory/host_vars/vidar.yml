@@ -41,25 +41,21 @@ orbbec_mount_xyz: [0.20, 0.0, 0.101]
 # from where the floor's horizon sits in the image (2026-11-30), not measured
 # on the robot. Negative pitch = nose up.
 orbbec_mount_pitch: -0.194
-# The camera is on a USB 2 link (480 Mb/s, driver log "usb connect type:
-# USB2.0", 2026-11-29). With the driver's defaults (colour 1280x720, infrared
-# on) depth never starts on that link. These do: infrared off, small profiles.
-# It is in a blue USB 3 port; the USB-C adapter on its cable is the suspect
-# (Eric, 2026-11-29). When the log says USB3.x, delete this list to go back
-# to the role's default.
+# USB 3 since 2026-12-02 (Eric changed the adapter; driver log "usb connect type: USB3.0",
+# 5000 Mb/s). On the old USB 2 link it ran infrared off, colour 640x360@15 YUYV, depth
+# 640x400@15 (depth never started with the driver's defaults; MJPG colour arrived corrupt).
+# Now: colour 1280x720@30 in the camera's own MJPG, depth 640x400@30, infrared still off
+# (nothing uses it).
 orbbec_launch_args:
   - enable_point_cloud:=true
   - enable_colored_point_cloud:=false
   - enable_ir:=false
-  - color_width:=640
-  - color_height:=360
-  - color_fps:=15
-  # Uncompressed colour: on this USB 2 link the default MJPG frames arrived corrupt (brightness
-  # and tint changing frame to frame, 4 frames/s of 15) after the camera was moved, 2026-11-30.
-  - color_format:=YUYV
+  - color_width:=1280
+  - color_height:=720
+  - color_fps:=30
   - depth_width:=640
   - depth_height:=400
-  - depth_fps:=15
+  - depth_fps:=30
 
 # ── SLAM (slam_toolbox) ───────────────────────────────────
 # pis/ansible/roles/xdrive_slam, run 2026-11-30. First map: pis/slam/maps.
@@ -67,3 +63,6 @@ install_xdrive_slam: true
 
 # ── Sensor API for the robot's web page (roles/golem_web) ─
 golem_web_api: true
+
+# DDS on the wired network only (role ros_wired).
+ros_wired_units: [rplidar, orbbec-camera, xdrive-slam, golem-sensor-api]

@@ -24,7 +24,10 @@ The map it plans on, 5 cm cells in the shop frame (see gridmap.py):
            when the wheels' square is lined up with the fold in the floor
            (both front wheels cross the ridge together), most at 45 degrees
            to it. So each cell has a heading (good at that angle and every
-           quarter turn from it) and the warp in mm at the worst heading.
+           quarter turn from it) and how bad the worst heading is there: by
+           how many counts/s the light pair of wheels ran ahead when the
+           robot turned on the spot in the survey (about 150 is a wheel in
+           the air).
 
 Every tick the path ahead is checked against that map. Something in the way:
 plan again round it; no way round: stop and keep trying.
@@ -48,7 +51,7 @@ import time
 import cv2
 import numpy as np
 
-from gridmap import RES2, X0, X1, Y0, Y1
+from gridmap import RES2, SHOP_X1, SHOP_Y1, X0, X1, Y0, Y1
 
 RES = 0.05
 F = int(round(RES / RES2))            # 1 cm cells per planning cell
@@ -67,10 +70,18 @@ CAM_HALF_FOV = math.radians(24)     # the depth camera's view, kept a little nar
 CAM_NEAR, CAM_FAR = 0.45, 1.6
 LOOK_AHEAD = 2.0      # m of path checked every tick
 ARRIVE = 0.06         # m
+LAG = 0.25            # s from a command to the robot moving that way (navigator tick, drive node's reference delay, wheels)
+K_CROSS, PULL_MAX = 2.0, 0.15     # pull back onto the path: m/s per m off it, and the most
+FLYBY = 0.25          # m: a stop that is not the last counts as visited this near, without stopping ('flyby')
 SPIN_W = 0.5          # rad/s, the full turn at each stop of a floor survey
 WHEEL_HALF = 0.18     # m: the wheels touch the floor at (+-0.18, +-0.18) in base_link (0.254 m from the
                       # centre, from the measured counts per rad/s against counts per m/s)
 V_ROUGH = 0.18        # m/s over floor where the four wheels cannot all bear
+FLOOR_SNAP = math.radians(20)   # how far from the way it is going the robot turns to suit the floor
+DIAG_FULL, DIAG_STOP = math.radians(15), math.radians(35)   # full speed with the move this near a body axis; creep beyond
+RECOVER = (20, -20, 90, -90)    # no grip: travel turned this much, in turn. A quarter turn is all four wheels again, sideways
+DEPTH_BLIND = 0.60    # m: depth marks this near the robot and out of the camera's view cannot be looked at again...
+DEPTH_BLIND_KEEP = 5.0    # ...so they are dropped after this long, not DEPTH_KEEP
 
 
 def to_cell(x, y):
@@ -101,6 +112,7 @@ def _search(pts, tmpl, res, n, thetas):
     """Best (score, theta, tx, ty) over rotations, all shifts at once by FFT. Score: the average
     template value under SLAM's wall cells (1 would be every wall cell on a solid grid cell)."""
     pad = np.zeros((n, n), np.float32)
+    tmpl = tmpl[:n, :n]                    # the shop is the low rows; the strip outside is not fitted to
     pad[:tmpl.shape[0], :tmpl.shape[1]] = tmpl
     ft = np.fft.rfft2(pad)
     best = []
@@ -116,9 +128,9 @@ def _search(pts, tmpl, res, n, thetas):
         dy, dx = divmod(k, n)
         tx, ty = -q0[0] + X0 + dx * res, -q0[1] + Y0 + dy * res
         mx, my = n * res / 2 + X0 + dx * res, n * res / 2 + Y0 + dy * res      # where the middle of SLAM's walls lands
-        if mx > X1 + 1.0:
+        if mx > SHOP_X1 + 1.0:            # the shop's own edge: the frame was widened past it (2026-12-02)
             tx -= n * res
-        if my > Y1 + 1.0:
+        if my > SHOP_Y1 + 1.0:
             ty -= n * res
         best.append((float(corr.flat[k]) / max(1.0, img.sum()), th, tx, ty))
     return best
@@ -175,9 +187,14 @@ class Localizer:
     def find(self, pts_base, odom):
         """Fit one scan (Nx2, base_link) to the whole grid. True if it found a clear best place."""
         fit = match_anchor(self.grid, pts_base[np.hypot(pts_base[:, 0], pts_base[:, 1]) < 7.0])
-        self.info = dict(fit or {}, how='whole grid')
-        if not fit or fit['score'] < 0.9 or fit['runner_up'] > 0.88 * fit['score']:
+        self.info = dict(fit or {}, how='whole grid', fit_score=(fit or {}).get('score'))
+        # Told roughly where it is (POST /api/nav/fit {x, y}): a fit that lands there is taken on
+        # less evidence than one that has to stand on its own.
+        hint = getattr(self, 'hint', None)
+        near = bool(fit and hint and math.hypot(fit['x'] - hint[0], fit['y'] - hint[1]) < 0.6)
+        if not fit or fit['score'] < (0.6 if near else 0.9) or (not near and fit['runner_up'] > 0.88 * fit['score']):
             return False
+        self.hint = None
         self._set_from((fit['x'], fit['y'], fit['rot']), odom)        # base_link's origin and heading in the shop
         self.low_since = None
         self.update(pts_base, odom, gain=1.0)
@@ -212,6 +229,10 @@ class Localizer:
         self.info = {'how': 'scan to grid', 'score': self.score, 'nudge_cm_deg': [round(best[2] * 2.0, 1), round(best[3] * 2.0, 1), round(math.degrees(best[1]), 1)]}
 
     def lost(self, now):
+        # hold: outside the shop there is little of the saved grid to fit to; carry on by odometry
+        # from the last good fit instead of declaring itself lost (POST /api/nav/fit {hold: true}).
+        if getattr(self, 'hold', False) and self.O is not None:
+            return False
         return self.O is None or (self.low_since is not None and now - self.low_since > 3.0)
 
 
@@ -248,11 +269,27 @@ class Navigator:
         self.plan_ms = 0.0
         self.base_png = (None, b'')
         self.spin, self.spin_left, self.spin_at, self.spin_th = False, 0.0, None, 0.0
+        self.spin_dir, self.spin_why = 1.0, ''     # +1 left (anticlockwise); what the turn is for
         self.floor_file = os.path.join(os.path.dirname(allowed_file), 'floor.npz')
         self.floor_key, self.floor_head, self.floor_warp, self.floor_align = None, None, None, 9e9
         self.use_floor = True
         self.end_th = None
-        self.aligned = None           # (heading asked for because of the floor, warp there in mm) or None
+        self.flyby = False
+        self.trac = None              # (x, y, heading) where the drive node last turned for grip
+        self.track = True             # follow the line with cross-track feedback (False: aim at a point ahead)
+        self.off = 0.0                # m off the path
+        self.off_now = 0.0            # the same, measured the same way whichever follower is on
+        # Slowing for tight places and for bends. Were 1.6, 0.35 and 1.6 until 2026-12-02, when they
+        # held the speed down for 34 s and 40 s of a 107 s lap.
+        self.k_room, self.bend_min, self.bend_span = 2.5, 0.5, 2.5
+        self.limit = ''
+        self.drive4 = True            # face the way it moves, so all four wheels drive
+        self.depth_last = np.zeros((NY, NX), np.float64)       # when each cell last had depth points
+        self.block_log = os.path.join(os.path.dirname(allowed_file), 'blocked.jsonl')
+        self.block_logged = 0.0
+        self.v_rough = V_ROUGH
+        self.v_max = V_MAX            # this run's top speed (POST /api/nav/goto or tour, 'vmax')
+        self.aligned = None           # (heading asked for because of the floor, how rough there) or None
         self.refresh_static()
 
     # ── map ─────────────────────────────────────────────────
@@ -273,8 +310,8 @@ class Navigator:
 
     def refresh_floor(self):
         """Load floor.npz when it changes: 'head' (rad, the heading that puts all four wheels down,
-        good every quarter turn; NaN where the floor is not surveyed), 'warp' (mm, how far one wheel
-        is off the floor at the worst heading), 'align_mm' (turn to 'head' where warp is over this)."""
+        good every quarter turn; NaN where the floor is not surveyed), 'rough' (counts/s the light
+        wheels run ahead at the worst heading), 'align_at' (turn to 'head' where rough is over this)."""
         try:
             key = os.path.getmtime(self.floor_file)
         except OSError:
@@ -288,13 +325,13 @@ class Navigator:
         try:
             z = np.load(self.floor_file)
             if z['head'].shape == (NY, NX):
-                self.floor_head, self.floor_warp = z['head'].astype(np.float32), z['warp'].astype(np.float32)
-                self.floor_align = float(z['align_mm'])
+                self.floor_head, self.floor_warp = z['head'].astype(np.float32), z['rough'].astype(np.float32)
+                self.floor_align = float(z['align_at'])
         except (OSError, KeyError, ValueError):
             pass
 
     def floor_at(self, x, y):
-        """(heading, warp mm) of the surveyed floor at a place, or None."""
+        """(heading, how rough) of the surveyed floor at a place, or None."""
         if self.floor_head is None:
             return None
         r, c = to_cell(x, y)
@@ -358,13 +395,44 @@ class Navigator:
                 self.depth_until[inview & (self.depth_until < now + DEPTH_KEEP - 0.7)] = 0.0     # looked, not there for 0.7 s
             if len(depth_xy):
                 flat, n = np.unique(cells(depth_xy), return_counts=True)
-                self.depth_until.ravel()[flat[n >= 3]] = now + DEPTH_KEEP
+                flat = flat[n >= 3]
+                # Seen in two frames, 0.05 to 1 s apart, before it counts: one frame's speckle, or the
+                # floor taken for a thing while the robot rocks, does not.
+                age = now - self.depth_last.ravel()[flat]
+                self.depth_until.ravel()[flat[(age > 0.05) & (age < 1.0)]] = now + DEPTH_KEEP
+                self.depth_last.ravel()[flat] = now
+            if self.pose is not None:
+                # Marks beside or behind the robot and nearer than the camera can focus are never
+                # looked at again, so 'looked, not there' cannot clear them. In the west aisle they
+                # left no path for the full DEPTH_KEEP, three times a lap (2026-12-02).
+                yy, xx = np.mgrid[0:NY, 0:NX]
+                ex, ey = X0 + (xx + 0.5) * RES - self.pose[0], Y0 + (yy + 0.5) * RES - self.pose[1]
+                near = np.hypot(ex, ey) < DEPTH_BLIND
+                if cam is not None:
+                    near &= ~inview
+                self.depth_until[near] = np.minimum(self.depth_until[near], now + DEPTH_BLIND_KEEP)
         self.sensors = {'lidar': lidar_xy is not None, 'depth': depth_xy is not None}
         obst = self.static | ~self.allowed | (self.lidar_until > now) | (self.depth_until > now)
         if self.pose is not None:                       # never the robot itself
             r, c = to_cell(self.pose[0], self.pose[1])
             obst[max(0, r - 3):r + 4, max(0, c - 3):c + 4] &= ~self._disc(r, c, 0.20)[max(0, r - 3):r + 4, max(0, c - 3):c + 4]
         self.dist = cv2.distanceTransform((~obst).astype(np.uint8), cv2.DIST_L2, 5) * RES
+
+    def _log_block(self, now, x, y, th):
+        """What stands within a metre when no way can be found, for looking at afterwards."""
+        try:
+            import json
+            def near(until):
+                rr, cc = np.nonzero(until > now)
+                px, py = X0 + (cc + 0.5) * RES - x, Y0 + (rr + 0.5) * RES - y
+                k = np.hypot(px, py) < 1.0
+                return [[round(float(a), 2), round(float(b), 2), round(float(u - now), 1)] for a, b, u in zip(px[k], py[k], until[rr[k], cc[k]])]
+            with open(self.block_log, 'a') as f:
+                f.write(json.dumps({'t': round(now, 1), 'pose': [round(x, 3), round(y, 3), round(th, 3)], 'goal': self.goal,
+                                    'block': self.block_at, 'room': round(self.clear_at(x, y), 2),
+                                    'depth': near(self.depth_until), 'lidar': near(self.lidar_until)}) + '\n')
+        except OSError:
+            pass
 
     @staticmethod
     def _disc(r, c, rad):
@@ -464,32 +532,88 @@ class Navigator:
         self.at = 0
 
     def tour_points(self, spacing=0.9):
-        """Places spread along the middle of every aisle of the static map, in visiting order."""
-        obst = self.static | ~self.allowed
+        """Places spread along the middle of every aisle of the static map, in visiting order.
+        Only floor the lidar has seen through (never-seen cells, such as the alley, count as solid),
+        only the part the robot can drive to from where it is, and visited in order of driving
+        distance, not straight-line distance, so the next stop never lies beyond a wall."""
+        seen = self.grid.lidar_pass.reshape(NY, F, NX, F).sum(axis=(1, 3)) > 0
+        obst = self.static | ~self.allowed | ~seen
         d = cv2.distanceTransform((~obst).astype(np.uint8), cv2.DIST_L2, 5) * RES
-        ridge = (d >= R_PLAN + 0.03) & (d >= cv2.dilate(d, np.ones((5, 5), np.uint8)) - 1e-6)
+        room = d >= R_PLAN
+        cur = (self.pose[0], self.pose[1]) if self.pose else (0.0, 0.0)
+        # The aisles the robot can reach: start from the roomy cell nearest it.
+        rr, cc = np.nonzero(room)
+        if not len(rr):
+            return []
+        r0, c0 = to_cell(*cur)
+        k = np.argmin((rr - r0) ** 2 + (cc - c0) ** 2)
+        _, lab = cv2.connectedComponents(room.astype(np.uint8), connectivity=8)
+        reach = lab == lab[rr[k], cc[k]]
+        ridge = reach & (d >= R_PLAN + 0.03) & (d >= cv2.dilate(d, np.ones((5, 5), np.uint8)) - 1e-6)
         rr, cc = np.nonzero(ridge)
         pts = []
         for k in np.argsort(-d[rr, cc]):
             x, y = to_xy(rr[k], cc[k])
             if all(math.hypot(x - q[0], y - q[1]) >= spacing for q in pts):
                 pts.append((round(x, 2), round(y, 2)))
-        order, cur = [], (self.pose[0], self.pose[1]) if self.pose else (0.0, 0.0)
+        order = []
         while pts:
-            nxt = min(pts, key=lambda q: math.hypot(q[0] - cur[0], q[1] - cur[1]))
+            far = self._drive_dist(reach, cur)
+            nxt = min(pts, key=lambda q: far[to_cell(*q)])
             pts.remove(nxt); order.append(nxt); cur = nxt
         return order
 
+    @staticmethod
+    def _drive_dist(free, start):
+        """Distance in metres from start to every cell of free, going round what is not free (inf beyond)."""
+        r0, c0 = to_cell(*start)
+        if not free[r0, c0]:
+            rr, cc = np.nonzero(free)
+            k = np.argmin((rr - r0) ** 2 + (cc - c0) ** 2)
+            r0, c0 = rr[k], cc[k]
+        dist = np.full(free.shape, np.inf)
+        dist[r0, c0] = 0.0
+        heap = [(0.0, r0, c0)]
+        steps = [(dr, dc, math.hypot(dr, dc) * RES) for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dr or dc]
+        h, w = free.shape
+        while heap:
+            g, r, c = heapq.heappop(heap)
+            if g > dist[r, c]:
+                continue
+            for dr, dc, s in steps:
+                n, m = r + dr, c + dc
+                if 0 <= n < h and 0 <= m < w and free[n, m] and g + s < dist[n, m]:
+                    dist[n, m] = g + s
+                    heapq.heappush(heap, (g + s, n, m))
+        return dist
+
     # ── commands (from HTTP threads) ────────────────────────
-    def goto(self, points, loop=False, spin=False):
+    def goto(self, points, loop=False, spin=False, vmax=None, flyby=False):
         """spin: turn a full circle at every stop (a floor survey: the tilt at every heading)."""
         with self.lock:
             pts = [(float(x), float(y)) for x, y in points]
             self.goal, self.queue, self.loop = pts[0], pts[1:], loop
-            self.spin, self.spin_at = bool(spin), None
+            self.spin, self.spin_at, self.flyby = bool(spin), None, bool(flyby)
+            self.spin_dir, self.spin_why = 1.0, 'floor survey: a full turn here'
+            self.v_max = min(0.6, max(0.05, float(vmax))) if vmax else V_MAX
             self.all_goals = list(pts)
             self.path, self.state, self.note = None, 'planning', ''
             self.blocked_since, self.progress, self.tries = None, None, 0
+
+    def turn(self, deg):
+        """Turn on the spot by deg (positive: left, anticlockwise), then stop. The page's turn buttons."""
+        with self.lock:
+            if self.pose is None:
+                return False
+            x, y, th = self.pose
+            self.goal, self.queue, self.loop, self.path = (x, y), [], False, None
+            self.spin, self.flyby, self.all_goals = False, False, [(x, y)]
+            self.spin_at, self.spin_left, self.spin_th = (x, y), math.radians(abs(deg)), th
+            self.spin_dir = 1.0 if deg >= 0 else -1.0
+            self.spin_why = 'turning %s %.0f degrees' % ('left' if deg >= 0 else 'right', abs(deg))
+            self.state, self.note = 'turning', self.spin_why
+            self.blocked_since, self.progress, self.tries = None, None, 0
+            return True
 
     def stop(self, why='stopped'):
         with self.lock:
@@ -555,10 +679,15 @@ class Navigator:
                 n = math.hypot(ex, ey)
                 k = min(1.0, 0.08 / max(n, 1e-6))
                 c, s = math.cos(th), math.sin(th)
-                self.state, self.note = 'turning', 'floor survey: a full turn here, %.0f degrees to go' % math.degrees(self.spin_left)
-                self.cmd = (k * (c * ex + s * ey), k * (-s * ex + c * ey), SPIN_W)
+                self.state, self.note = 'turning', '%s, %.0f degrees to go' % (self.spin_why, math.degrees(self.spin_left))
+                w = SPIN_W * min(1.0, max(0.35, self.spin_left / 0.4))     # ease off over the last 23 degrees
+                self.cmd = (k * (c * ex + s * ey), k * (-s * ex + c * ey), self.spin_dir * w)
                 return self.cmd
-            if math.hypot(gx - x, gy - y) < ARRIVE:
+            passing = self.flyby and bool(self.queue) and not self.spin
+            if passing and math.hypot(gx - x, gy - y) < FLYBY:
+                self._next_goal('reached')            # a stop on the way: through it without stopping
+                gx, gy = self.goal
+            elif math.hypot(gx - x, gy - y) < ARRIVE:
                 self.v = 0.0
                 if self.spin:
                     self.spin_at, self.spin_left, self.spin_th = (x, y), 2 * math.pi + 0.15, th
@@ -573,6 +702,7 @@ class Navigator:
                 dd = np.hypot(self.path[self.at:self.at + 40, 0] - x, self.path[self.at:self.at + 40, 1] - y)
                 self.at += int(np.argmin(dd))
                 off = float(dd.min())
+                self.off_now = off
                 here = self.clear_at(x, y)
                 k = self.at
                 while k < len(self.path) and self.seg[k] - self.seg[self.at] < LOOK_AHEAD:
@@ -603,6 +733,16 @@ class Navigator:
                 self.note = 'no clear way to (%.2f, %.2f); waiting %.0f s' % (gx, gy, now - self.blocked_since)
                 if now - self.blocked_since > 25.0:
                     self._next_goal('could not get to (%.2f, %.2f)' % (gx, gy))
+                    return (0.0, 0.0, 0.0)
+                if now - self.block_logged > 5.0:
+                    self.block_logged = now
+                    self._log_block(now, x, y, th)
+                # Look round while waiting: the camera sweeps what it marked earlier (and clears what
+                # is no longer there) instead of the marks timing out. First toward the goal.
+                if now - self.blocked_since > 1.5:
+                    e = wrap(math.atan2(gy - y, gx - x) - th)
+                    first = now - self.blocked_since < 5.0 and abs(e) > math.radians(10)
+                    return (0.0, 0.0, 0.5 * (1 if e > 0 else -1) if first else 0.5)
                 return (0.0, 0.0, 0.0)
 
             # Speed: slower in tight places, into bends, and coming up to the end.
@@ -618,12 +758,57 @@ class Navigator:
                 h1 = math.atan2(*(self.path[k2] - self.path[k2 - 1])[::-1])
                 bend = abs(wrap(h1 - h0))
             both = self.sensors['lidar'] and self.sensors['depth']
-            v_want = min(V_MAX if both else V_ONE_SENSOR,
-                         0.10 + 1.6 * max(0.0, self.clear_at(x, y) - ROBOT_R),
-                         V_MAX * max(0.35, 1.0 - bend / 1.6),
-                         math.sqrt(2 * 0.35 * max(0.0, left)) + 0.04)
+            lim = {'top': self.v_max if both else min(self.v_max, V_ONE_SENSOR),
+                   'room': 0.12 + self.k_room * max(0.0, self.clear_at(x, y) - ROBOT_R),
+                   'bend': self.v_max * max(self.bend_min, 1.0 - bend / self.bend_span),
+                   'end': 9.9 if passing else math.sqrt(2 * 0.35 * max(0.0, left)) + 0.04}
+            v_want = min(lim.values())
             # Face along the path; while badly off, turn before moving (the camera must see the way).
-            if left > 0.25:
+            dx, dy = tx - x, ty - y
+            beta = math.atan2(dy, dx)                 # the way it is about to move
+            vel = None
+            if self.track:
+                # Follow the line itself: along the path's direction a little ahead, plus a pull
+                # straight back onto the path in proportion to how far off it is. (Aiming at a point
+                # ahead, as before, pulls back only weakly: the track wove 10 to 20 cm either side
+                # and ran wide at every corner, 2026-12-02.) Where the robot will be when the
+                # command takes effect is used, not where it is now.
+                c0, s0 = math.cos(th), math.sin(th)
+                px = x + (c0 * self.cmd[0] - s0 * self.cmd[1]) * LAG
+                py = y + (s0 * self.cmd[0] + c0 * self.cmd[1]) * LAG
+                dd = np.hypot(self.path[self.at:self.at + 40, 0] - px, self.path[self.at:self.at + 40, 1] - py)
+                i = self.at + int(np.argmin(dd))
+                ia = min(len(self.path) - 1, int(np.searchsorted(self.seg, self.seg[i] + 0.10)))
+                ib = min(len(self.path) - 1, int(np.searchsorted(self.seg, self.seg[i] + 0.30)))
+                tv = self.path[ia] - self.path[max(0, i - 1)]
+                tn = float(np.hypot(*tv))
+                if tn > 1e-6 and left > 0.15:
+                    tv = tv / tn
+                    ex, ey = self.path[i][0] - px, self.path[i][1] - py
+                    along = ex * tv[0] + ey * tv[1]
+                    cx_, cy_ = ex - along * tv[0], ey - along * tv[1]          # straight back to the line
+                    self.off = math.hypot(cx_, cy_)
+                    pull = min(K_CROSS * self.off, PULL_MAX) / max(self.off, 1e-6)
+                    vel = (tv[0], tv[1], pull * cx_, pull * cy_)
+                    hv = self.path[ib] - self.path[i]
+                    if float(np.hypot(*hv)) > 0.05:
+                        want_th = self.end_th = math.atan2(hv[1], hv[0])
+                    else:
+                        want_th = self.end_th if self.end_th is not None else th
+                    beta = math.atan2(tv[1], tv[0])
+                else:
+                    want_th = self.end_th if self.end_th is not None else th
+            elif self.drive4:
+                # Face the point being driven at, not the path's direction: an X-drive moving along
+                # its own x or y axis drives with all four wheels, but moving diagonally only two
+                # push (the other two just roll on their rollers), and on uneven floor one of those
+                # two is often the wheel in the air. Every loss of grip in the laps of 2026-12-02
+                # but the creeping ones was a diagonal move (wheels asked: 512, 27, 11, 530).
+                if math.hypot(dx, dy) > 0.12:
+                    want_th = self.end_th = beta
+                else:
+                    want_th = self.end_th if self.end_th is not None else th
+            elif left > 0.25:
                 kh = min(len(self.path) - 1, k + 1)
                 want_th = math.atan2(self.path[kh][1] - self.path[max(0, kh - 3)][1], self.path[kh][0] - self.path[max(0, kh - 3)][0])
                 self.end_th = want_th
@@ -640,22 +825,47 @@ class Navigator:
                 fl = [f for f in (self.floor_at(x, y), self.floor_at(*self.path[k3])) if f and f[1] >= self.floor_align]
                 if fl:
                     head, warp = max(fl, key=lambda f: f[1])
-                    want_th = want_th + wrap(4.0 * (head - want_th)) / 4.0
+                    snap = wrap(4.0 * (head - want_th)) / 4.0       # to the nearest quarter turn of the good heading
+                    if self.drive4:
+                        snap = max(-FLOOR_SNAP, min(FLOOR_SNAP, snap))   # but never far from the way it is going
+                    want_th = want_th + snap
                     self.aligned = (want_th, warp)
-                    v_want = min(v_want, V_ROUGH)
+                    lim['rough'] = self.v_rough
             if now < self.bias_until:
                 want_th += self.bias              # getting off a patch with no grip: travel turned to one side
+            # The drive node has turned the robot to where its wheels grip (control.TractionSeeker):
+            # keep that heading for the next 40 cm instead of turning straight back.
+            tr = drive.get('traction') or {}
+            if tr.get('active') or tr.get('holding'):
+                self.trac = (x, y, th)
+            if self.trac and math.hypot(x - self.trac[0], y - self.trac[1]) < 0.4:
+                want_th = self.trac[2]
+            else:
+                self.trac = None
             eth = wrap(want_th - th)
             if abs(eth) > math.radians(50):
-                v_want = min(v_want, 0.04)
+                lim['facing'] = 0.04
             elif abs(eth) > math.radians(20):
-                v_want = min(v_want, 0.15)
+                lim['facing'] = 0.15
+            if self.drive4 and not self.track and math.hypot(dx, dy) > 0.12:
+                # How far the move is from the nearest body axis (0 = all four wheels, 45 = two).
+                diag = abs(wrap(4.0 * (beta - th))) / 4.0
+                if diag > DIAG_FULL:
+                    lim['diagonal'] = max(0.03, self.v_max * (DIAG_STOP - diag) / (DIAG_STOP - DIAG_FULL))
+            self.limit = min(lim, key=lim.get)        # which of them is holding the speed down now
+            v_want = lim[self.limit]
+            if self.v + A_MAX * dt < v_want:
+                self.limit = 'speeding up'
             self.v = min(v_want, self.v + A_MAX * dt)
-            dx, dy = tx - x, ty - y
             n = math.hypot(dx, dy) or 1.0
             vx, vy = self.v * dx / n, self.v * dy / n
-            c, s = math.cos(th), math.sin(th)
             wz = max(-W_MAX, min(W_MAX, 2.0 * eth))
+            if vel is not None:
+                vx, vy = self.v * vel[0] + vel[2], self.v * vel[1] + vel[3]
+            elif self.track:
+                vx, vy = min(self.v, 2.0 * n) * dx / n, min(self.v, 2.0 * n) * dy / n     # the last few cm: straight at the end
+            # The robot will have turned by the time the wheels act on this: aim for where it will be facing.
+            c, s = math.cos(th + (wz * LAG if self.track else 0.0)), math.sin(th + (wz * LAG if self.track else 0.0))
             self.state, self.note = 'driving', '' if both else 'one sensor only: ' + ('lidar' if self.sensors['lidar'] else 'depth camera')
             # Not getting anywhere: the wheels have no grip here (the floor is uneven: often only two
             # wheels bear). Turn to one side, which puts the weight on other wheels, and carry on
@@ -668,13 +878,18 @@ class Navigator:
                 self.tries += 1
                 self.unstuck += 1
                 self.progress, self.stuck_at = None, (x, y)
-                if self.tries > 6:
+                if self.tries > (len(RECOVER) if self.drive4 else 6):
                     self._next_goal('no grip: gave up on (%.2f, %.2f)' % (gx, gy))
                     return (0.0, 0.0, 0.0)
-                self.bias = math.radians(35) * ((self.tries + 1) // 2) * (1 if self.tries % 2 else -1)
+                if self.drive4:
+                    self.bias = math.radians(RECOVER[self.tries - 1])
+                else:
+                    self.bias = math.radians(35) * ((self.tries + 1) // 2) * (1 if self.tries % 2 else -1)
                 self.bias_until = now + 8.0
+            if self.trac:
+                self.note = 'drive node turned for grip: holding %+.0f degrees' % math.degrees(self.trac[2])
             if self.aligned:
-                self.note = 'uneven floor (%.1f mm under the wheels): squared up to it at %+.0f degrees' % (self.aligned[1], math.degrees(wrap(self.aligned[0])))
+                self.note = 'uneven floor (wheels ran %.0f counts/s light here): squared up to it at %+.0f degrees' % (self.aligned[1], math.degrees(wrap(self.aligned[0])))
             if now < self.bias_until:
                 self.note = 'no grip here: travelling turned %+.0f degrees (try %d)' % (math.degrees(self.bias), self.tries)
             self.cmd = (c * vx + s * vy, -s * vx + c * vy, wz)
@@ -695,7 +910,7 @@ class Navigator:
                     'sensors': self.sensors, 'unstuck': self.unstuck, 'plan_ms': round(self.plan_ms, 1),
                     'clearance': None if self.pose is None else round(self.clear_at(self.pose[0], self.pose[1]), 2),
                     'floor': {'have': self.floor_head is not None, 'use': self.use_floor,
-                              'align_mm': None if self.floor_head is None else self.floor_align,
+                              'align_at': None if self.floor_head is None else self.floor_align,
                               'here': None if self.pose is None else self.floor_at(self.pose[0], self.pose[1]),
-                              'aligned': self.aligned},
+                              'aligned': self.aligned, 'v_rough': self.v_rough, 'drive4': self.drive4}, 'v_max': self.v_max,
                     'extent': [X0, X1, Y0, Y1], 'robot_r': ROBOT_R}

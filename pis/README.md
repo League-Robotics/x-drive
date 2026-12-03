@@ -160,6 +160,62 @@ legs, 25 stationary points), which does not depend on timing.
   address, no gateway. It is not the garage's wired range (192.168.5.N):
   that range is the same /23 as the Wi-Fi, and putting it on a cable that does
   not reach the garage would cut the Pi off from the garage.
+- **ROS (DDS) stays on the wire** (since 2026-12-02, Eric: internal ROS traffic must not go out
+  over the radio). Role `ros_wired` (`./pis/play.sh playbooks/ros_wired.yml`): every Pi has
+  `/etc/ros/fastdds_wired.xml`, a Fast DDS default profile whose only transports are UDP on `eth0`
+  and `lo` (an interface allowlist) plus shared memory (not on thor, whose drive node was UDP-only
+  before). Every systemd service gets it through `DefaultEnvironment` in
+  `/etc/systemd/system.conf.d/ros-wired.conf`, logins through `/etc/environment`. After it: Wi-Fi
+  traffic from all three Pis 0 kB/s at rest (vidar sent 400 kB/s before), every ROS socket bound
+  to 10.77.0.N or 127.0.0.1, the navigator on vidar still drives the node on thor. The depth
+  camera's process keeps two sockets on the Wi-Fi address that are not DDS ports (the Orbbec SDK's
+  own, by the look of it). A machine off the robot sees no ROS topics now: anything that has to
+  cross (a laptop, the garage fleet) needs a bridge on one Pi set up for it, not yet done.
+
+## heimdall's USB camera: tags (2026-12-02)
+
+Eric fitted a USB camera to heimdall: Microdia/Sonix "USB 2.0 Camera" (USB 0c45:636b), MJPG or YUYV
+up to 1920x1080, looking straight down at the floor ahead of the robot (the front wheels, the depth
+camera and its cable are in the bottom of the picture).
+
+`golem-tags.service` (`pis/golem_web/tag_camera.py`, role `golem_web` with `golem_web_tags` in
+heimdall's host_vars) reads the camera directly and finds AprilTags with OpenCV's AprilTag
+dictionaries, families **25h9** (the datum marks, `slam/datums.md`) and **36h11** (the robot's own
+tag, floor tags). Eric, 2026-12-02: for the robot's own cameras, read the camera straight and use
+our own detector; AprilCam is for the garage's other cameras.
+
+- http://golem.home/tags/tags.json: the latest frame's tags (family, id, centre and corners in
+  pixels, side in pixels) and `seen`, each tag's last sighting in the past minute.
+- http://golem.home/tags/frame.jpg: the frame with the tags outlined, twice a second.
+- 1920x1080, about 2.3 frames a second (detection 140 ms, the Pi 4's CPU about 1.4 cores).
+- Mounting (Eric, 2026-12-02): the camera is on the robot's centreline, 13 inches (0.330 m) up; the
+  middle of its picture (960, 540) falls on the floor **25 cm ahead of the centre of rotation**
+  (measured with floor tag 14 centred, `pis/tools/tag_centre.py`). Near the bottom of the picture
+  about 0.25 mm per pixel (from strafing over the chalk line, `pis/tools/line_measure.py`).
+- Not done: lens calibration (`pis/tools/floor_cam_cal.py`, ChArUco 5x5, DICT_5X5_100, 37/28 mm),
+  so positions away from the middle of the picture are not yet in millimetres. Exposure is the
+  camera's automatic.
+
+**Floor camera calibration** (`pis/tools/floor_cam_cal.py`, `pis/slam/floorcam_cal.json`), from a
+ChArUco board (5 x 7 squares, DICT_5X5_100, 37/28 mm; Eric said 5x5, the overhead camera showed
+5x7) lying flat in front of the robot, 142 views made by moving the robot. Flat views alone cannot
+separate focal length from height, so the focal length is fixed (1376 px) to put the lens 13 in
+above the floor (Eric); the floor scale does not depend on that: 0.24 mm per pixel, set by the
+board's squares. Lens 22.5 cm ahead of the centre of rotation, 5 degrees forward of straight down;
+sees the floor 14 to 40 cm ahead and about 25 cm either side. One try with the board propped 3 in
+did not help (one tilt only; the fit collapsed). With it, tags.json gives each tag and line
+`floor_m` ([ahead, left] of the centre of rotation, m), lines also `floor_angle_deg`, `offset_m`.
+
+**Ceiling camera** (2026-12-02): an AUKEY PC-LM1E on heimdall looking up, **6 cm ahead of the
+centre of rotation** (Eric). Ceiling marks are AprilTag 25h9 like the wall tags. Same reader,
+`golem-ceiling.service`, 25h9 only, no lines: http://golem.home/ceiling/tags.json and
+`frame.jpg`. 1920x1080 at about 7 frames a second. First look: tags 12 and 13 (from shop
+(0.38, 0.05)). Not calibrated; the ceiling lights saturate parts of the picture. The role runs one
+reader per entry in `golem_web_tag_cameras` (heimdall's: `tags` the floor camera, `ceiling`).
+
+AprilCam was installed on heimdall first (0.20261103.1, `aprilcamd.service`) and read the floor
+tag as 36h11 #14, but it detects only 36h11 and ArUco 4x4, not the 25h9 datums. It is stopped and
+disabled (`systemctl enable --now aprilcamd` brings it back) so it does not fight over the camera.
 
 ## Files
 
@@ -173,6 +229,7 @@ legs, 25 stationary points), which does not depend on timing.
 | `ansible/playbooks/site.yml` | Wi-Fi, one reboot on a new card, wired network (`wired.yml`), the garage `site.yml`, then the robot-only roles |
 | `ansible/roles/rplidar/` | Robot-only role: RPLIDAR driver built from Slamtec's source, `/dev/rplidar`, service started on plug-in. Publishes `/scan` |
 | `ansible/roles/xdrive_base/` | Robot-only role: the drive node (`xdrive_base/`), `xdrive-base.service`; turns revhub.service off |
+| `ansible/roles/ros_wired/` | Robot-only role: the Fast DDS profile that keeps ROS traffic on the wired network |
 | `ansible/roles/xdrive_slam/` | Robot-only role: slam_toolbox on the lidar's Pi, `xdrive-slam.service` |
 | `xdrive_base/` | The drive node's code, tests and README |
 | `slam/maps/` | Saved maps |
@@ -243,6 +300,193 @@ Routes tab runs `POST /api/nav/tour`; `POST /api/nav/stop`; `GET /api/nav` is th
 draws. Tools: `pis/tools/nav_run.py` (run and chart), `pis/tools/nav_snap.py` (picture of what
 the navigator sees). The drive node's own lidar guard is now 0.33/0.50 m (role `xdrive_base`).
 
+**The floor** (2026-12-02): the shop floor is uneven and the frame is rigid, so in places the robot
+stands on three wheels and the fourth spins. `pis/tools/floor_map.py` maps that and the navigator
+uses it.
+
+- Survey: `pis/tools/nav_run.py NAME --tour --spin --spacing 0.35` drives the tour with a full turn
+  on the spot at every stop. Turning on the spot all four wheels are asked for the same speed and a
+  wheel carrying no weight runs ahead, so (fl + rr) - (fr + rl) of the wheel speeds against heading
+  shows which diagonal is light. It goes as sin 2(heading - head): `head` (and every quarter turn
+  from it) is the heading at which all four wheels bear, the swing in counts/s is how bad the place
+  is (about 150 is a wheel in the air). Stops surveyed twice gave the same heading within about 5
+  degrees at five of six; flat stops read flat both times.
+- `floor_map.py fetch NAME`, `build NAME...`, `push`: logs to `pis/scratch/data/`, the fit to
+  `pis/slam/floor/floor.npz` and `floor.png`, the chart to `pis/scratch/floor_map.png`, then both
+  files to vidar's `/var/lib/golem_grid/`. 38 stops on 2026-12-02; 13 uneven (swing over 45).
+- The navigator (`floor_at`, `refresh_floor`): where the swing is over `align_at` it turns to the
+  nearest quarter turn of `head` to its direction of travel and holds `v_rough` (0.18 m/s).
+  `POST /api/nav/floor {use, v_rough}` switches it; `GET /api/nav/floor.png` is the page's overlay.
+- Laps of the twelve-stop tour (`pis/tools/lap_practice.sh NAME VMAX [--no-floor]`, numbers in
+  `pis/scratch/data/laps.txt`), with against without: wheels slipping 28 % of driven time against
+  42 % (0.20 m/s) and 28 % against 45 % (0.35 m/s); no-grip recoveries 3 against 6 and 7 against 10.
+  One lap each. A higher top speed did not shorten the lap: about 100 s of each goes on no-grip
+  recoveries and 50 to 90 s on waits where the depth camera's marks leave no path in the west aisle.
+- **Second round, same day: what the lost grip really was.** Of the 20 no-grip events in the two
+  0.35 m/s laps, 16 were diagonal moves across the body with only one diagonal pair of wheels
+  driving (asked: 512, 27, 11, 530 counts/s). An X-drive moving along its own x or y pushes with
+  all four wheels; moving diagonally two push, and on uneven floor one of the two is often in the
+  air. The navigator now (`drive4`): faces the point it is driving at; slows to a creep when the
+  move is over 35 degrees off a body axis; squares up to the floor by at most 20 degrees
+  (`FLOOR_SNAP`); on no grip tries 20 degrees either way, then a quarter turn (`RECOVER`).
+  `nav_run.py --diagonal` is the old behaviour.
+- Blocked waits: depth marks within 0.6 m and out of the camera's view expire after 5 s (they can
+  never be looked at again; they held the west aisle shut for 25 s at a time); a mark needs two
+  frames; while blocked the robot turns on the spot to look; `/var/lib/golem_grid/blocked.jsonl`
+  records what was in the way.
+- Laps after that (top speed 0.40 m/s, 0.35 over uneven floor, `--flyby`: stops but the last are
+  passed within 25 cm without stopping): 98 s and 105 s, against 265 s before; no-grip recoveries
+  0 and 1 against 7; no blocked waits to speak of. `floor_map.py stats` now says what held the
+  speed down (`held_by_s`): of a 98 s lap, bends 26 s, tight places 16 s, diagonal moves 15 s,
+  speeding up 12 s, turning to face 10 s. The slowing for bends and tight places was loosened
+  (`k_room`, `bend_min`, `bend_span`). Wheels still slip about 28 % of driven time, 45 % on the
+  uneven patches. The drive node's own limit is 0.40 m/s (`--v-max`), not raised.
+- **Path following** (evening of 2026-12-02; Eric: "terrible"). The follower was pure pursuit: aim
+  at a point 22 to 50 cm ahead on the path. Now (`track`, default; `nav_run.py --pursuit` for the
+  old one): velocity along the path's direction just ahead, plus a pull straight back to the line
+  (`K_CROSS` 2 m/s per m, at most `PULL_MAX` 0.15 m/s), worked out for where the robot will be
+  `LAG` 0.25 s on, and the body-frame command turned by the turn it will have made by then. The
+  nav log has `off` (m off the path) and `limit`; `floor_map.py stats` reports both. One lap each
+  at 0.40 m/s: 10.2 cm rms off the path (21 cm at the 95th percentile) against 14.6 (24.5). Still
+  poor. The larger part is not the follower: asked for more than 0.1 m/s, the robot made under half
+  of it 28 % of the time and moved more than 20 degrees off the asked direction a third of the
+  time (wheels slipping); worst in the west aisle (under half speed 47 % of the time).
+- A jolt at 0.4 m/s read as a 0.37 m lift lasting 2.3 s; the lift hook reset the map, which
+  restarts the sensor API, which dropped the lap and the robot's place, and by the front door the
+  whole-grid fit was not sure enough to get it back. The hook now needs the lift to last 3 s.
+  `POST /api/nav/fit {x, y}` takes a hint: a fit within 0.6 m of it is accepted at a lower score.
+- A click on the page's Drive map replaces a running lap's goals (it happened during the laps).
+- **Compass** (Eric, 2026-12-02): shop +x is true north (the yard door's wall), +y is true west,
+  -x is south (the front door, stops 5 to 8). The 'x east, y north' in `gridmap.py` and the 'north
+  up' on the charts from `nav_run.py` and `floor_map.py` are the floor camera's naming and are
+  wrong by the compass; in the notes above 'west aisle' means the south side. The page draws the
+  Drive map turned a quarter turn clockwise, south at the top (the monitor is on the south side),
+  with a compass rose. The charts are not turned yet.
+- **Outside** (2026-12-02): the yard door is in the north wall, shop y -0.56 to +0.47 (41 inches by
+  lidar), with a green tarp 1.1 m beyond it. Outside is a concrete patio along the shop's outer
+  wall, running west. The robot went out, 6 m west (to shop y = 6.0) and back; pictures
+  [scratch/yard_view_4m.jpg](scratch/yard_view_4m.jpg), [scratch/yard_view_6m.jpg](scratch/yard_view_6m.jpg);
+  a cabinet and the fence are about 2.5 m beyond that. East of the door there was no way through.
+  For this: the door's cells were cleared in the count grid and the allowed area extended through
+  it and over the patio (x 2.45 to 3.95 for y over 0.6; a 70 cm strip was too narrow once the
+  pose had drifted); the frame's Y1 went from 3.2 to 12.8 (`gridmap.SHOP_Y1` is the old edge; the
+  matcher fits only the shop); `Localizer.hold` (`POST /api/nav/fit {hold: true}`, not kept across
+  a restart) carries the pose on odometry when the lidar fit goes poor, which it does 2 m from the
+  door. Backups on vidar: `/var/lib/golem_grid/grid_20261202_doorclosed.npz`, `grid_20261202_small.npz`,
+  `allowed_20261202_inside.npz`, `allowed_20261202_small.npz`. With the door shut the grid now has
+  a hole where the door is. Nothing out there has been counted into the grid. The 32 inch door
+  (a step outside it) has not been located in the grid: do not send the robot through any other
+  opening.
+- **Mapping the yard, later on 2026-12-02.** Fresh SLAM map started at stop 1, then out the door
+  and 7 m west along the patio with a full turn at each stop, and back. SLAM's map is saved as
+  [slam/maps/yard_20261202_slam.png](slam/maps/yard_20261202_slam.png) (+ `.json` with the tie to
+  the shop frame). Findings:
+  - SLAM and the shop localiser agree to 2.3 cm inside (45 paired poses), which ties SLAM's map to
+    the shop frame far better than fitting walls (score 0.43).
+  - Outside they part: at the far end SLAM had the robot at shop (2.02, 9.70), raw odometry at
+    (2.41, 8.03), the shop localiser on 'hold' at (3.39, 7.13). The localiser's nudges against
+    the near-empty grid outside made it worse than odometry alone. The camera at the far end
+    (1.3 m from the end) agrees with SLAM.
+  - Wheel encoders against the OTOS, distance: 1.05 inside, 1.61 outside; turning agrees to 1 %.
+    Encoders over-read when wheels slip, so this does not say how far the robot went; with SLAM
+    and the camera it points to the OTOS under-reading on the wet concrete outside. Not proven:
+    a taped distance outside would settle it.
+  - So outside the navigator now follows SLAM: with `hold` on and a non-fitted anchor
+    (`POST /api/grid/anchor {x, y, rot, count_from_x}`), wherever the lidar's fit to the shop grid
+    is under 0.45 the pose is SLAM's through the anchor. Driven back from the far end that way:
+    15.5 m in 105 s, no stalls, and the shop localiser took over at the door with no correction.
+  - `count_from_x` (2.65) lets the grid count from SLAM poses outside the north wall only, leaving
+    the shop's counts alone. Counting happens only while the robot stands still; little was counted.
+  - The allowed area now also covers x 0.5 to 7.85 for y over 2.9 (the patio runs south past the
+    shop's west end). `pis/tools/scan_log.py` records every sweep with odometry, SLAM and shop
+    poses (`pis/scratch/data/yard_log1.npz`).
+  - Wi-Fi with the robot outside: signal -59 to -61 dBm on all three Pis, but 0.2 to 1.1 s round
+    trips and some loss; the Mac to the access point 0.5 ms. vidar sends about 400 kB/s over Wi-Fi
+    (ROS traffic: DDS is not kept on the wired network), heimdall 145 kB/s (the page). The robot's
+    own wired network: 0.2 ms. Driving does not depend on the Wi-Fi; the page and monitoring do.
+- **20 lb of weight added** (Eric, 2026-12-02 afternoon). Same lap and settings as before (0.40
+  m/s): wheels slipping 18 % of driven time against 42 %, 24 % against 51 % on the uneven patches.
+  Then the drive node's top speed went to 0.60 m/s with the lidar guard at 0.42/0.70 m
+  (`/etc/default/xdrive-base` on thor, not in the role yet). At 0.45 m/s: 84 s, the best lap
+  yet, slip 15 %, no grip recoveries. At 0.50 m/s: blocked short of stop 1 at the end, slip 16 %.
+  The battery collapsed during the 0.55 m/s lap (11.28 V to 9.0 V). `pis/tools/lap_loop.sh`.
+- **Ceiling tags** (`pis/tools/ceiling_log.py`, `pis/tools/ceiling_survey.py`, result
+  `pis/slam/ceiling_tags.json`): all 25h9, 155 mm, 2.62 m up (Eric). From sightings while the robot
+  stood still: the ceiling camera is 0.44 to 0.46 m above the floor (from the tags' size, and
+  from the fit), turned 272.5 degrees on the robot, not mirrored; a tag's sightings agree to
+  1.5 cm rms. Tags 9, 10, 12, 13 placed so far (shop frame and site grid in the file).
+- **Survey tools for outside**, written, not yet run: `pis/tools/wall_tags.py` (25h9 tags in the
+  forward colour camera, posed from their 155 mm size with the camera's own calibration,
+  `pis/slam/forwardcam_info.json`), `pis/tools/floor_log.py` (the floor camera's tags, lines and
+  white dots, `floor_lines.find_dots`, with floor positions, while still), `pis/tools/slam_anchor.py`
+  (ties a fresh SLAM map to the shop from paired poses, then switches on following SLAM outside).
+- **Web page:** the Cameras tab is now one view (colour, depth over it, lidar dots:
+  `/api/frame/combo.jpg`) and the map; the point cloud has its own tab and streams only while open.
+- **Persistent point cloud** (Point cloud tab, `/api/cloud_persist.bin`): every half second the
+  depth camera's points go into 4 cm cubes in the odometry frame, each cube keeping only its latest
+  point and colour; cubes unseen for 3 minutes drop out; at most 150,000. Served packed (int16 mm,
+  uint8 colour, 9 bytes a point) in base_link as the robot stands now.
+- **Not done: the yard survey.** A fresh SLAM map tied to the shop by paired poses disagreed with the
+  lidar localiser by 9 to 43 cm inside the shop (the morning's tie: 2.3 cm), so it was not used.
+  On the way, two bugs of mine, fixed: (1) following SLAM (hold + anchor) applied inside the shop
+  too, so with that bad tie the navigator drove off course; it now applies only out past the north
+  wall (shop x > 2.55); (2) widening the frame to x = 8 m broke the whole-grid matcher's unwrap
+  (it placed the robot at shop x = 9.0); it now unwraps on the shop's own edge (`SHOP_X1`).
+  Ceiling camera: lens 41 cm above the floor, turned 270 degrees from forward (Eric).
+- **Wheel slip in the drive node** (`control.TractionSeeker`, `--traction on|off`, `xd cmd
+  traction_on|traction_off`). The two wheels of a diagonal pair roll along the same line. On warped
+  floor the robot stands on one diagonal pair plus one wheel, so it can push only along the loaded
+  pair's line: asked to go another way it crawls and goes sideways while the light pair spins
+  (measured: under half the asked speed 28 % of the time, over 20 degrees off the asked direction
+  a third of the time). The warp goes as sin 2(heading - h0), so a heading where all four bear is
+  never more than 45 degrees away. When (fl + rr) - (fr + rl) of the wheels' excess speed is over
+  300 counts/s and the robot makes under 60 % of the asked speed for 0.3 s, the node turns at
+  0.7 rad/s in place of the commanded turn (flipping once if it gets worse) until grip returns,
+  then holds 1.5 s; the navigator keeps that heading for the next 40 cm. Status: `traction`;
+  log columns `trac`, `seek`. One lap each at 0.40 m/s: 108 s against 133 s, no-grip recoveries 2
+  against 5, 8.3 cm rms off the path against 10.0; it turned for grip 12 times and never gave up.
+- Height contours on the map come from the hub IMU's tilt (new columns `upx, upy, ...` in the drive
+  node's tick log). **Not reliable yet**: the fitted heights changed a great deal between one run and
+  three, and the tilt-based estimate of the warp did not match the wheels. The IMU's tilt reading
+  also shifts with turn rate (about 12 mrad at 0.5 rad/s), which the fit has to take out.
+- The drive node's tick log is now kept across one restart (`/var/tmp/xdrive_base.csv.prev`): a
+  restart in the middle of a survey lost eleven stops. What restarted the service is not known
+  (systemd logged a stop right after a `stuck` report).
+- Fixed on the way: after a no-grip turn inside the last 25 cm before a goal the navigator span on
+  the spot until it gave up. Once on 2026-12-02 a restarted sensor API received no camera frames
+  for four laps (the navigator then says `one sensor only: lidar` and holds 0.15 m/s) while the
+  camera was publishing at 14 Hz; restarting the API again cured it. Not reproduced: six restarts
+  in a row afterwards all got frames. Cause unknown (the unit is killed with SIGKILL and Fast DDS
+  uses shared memory on vidar, which is where to look). `lap_practice.sh` waits 40 s for depth and
+  only then restarts the API.
+- Doors: `pis/tools/scan_record.py` collects lidar hits out to 12 m
+  ([scratch/doors_scan.png](scratch/doors_scan.png)). First reading, not measured: a surface about
+  1.1 m beyond the east wall (the wide door, which may be used), and scattered far returns 2.5 to
+  4.5 m beyond the west wall (the 32 inch door onto the walkway: never go out of it, there is a step).
+  The robot has not been outside; the allowed area still ends at the walls.
+- **Night yard survey (2026-12-02, evening, dark, then rain).** Explored the patio three times
+  (`pis/tools/explore_map.py`, `map_loop.py`) with `survey_log.py` logging every tag and floor mark
+  while still. Findings:
+  - **Drive with velocity bursts outside, not `xdq goto`.** With 20 lb aboard on rough concrete a
+    goto's slow final crawl does not turn the wheels (encoders 0, no motor sound); the drive node
+    calls it stuck and turns 30 degrees to 'free' it, again and again, which also smeared SLAM.
+    Timed `xdq vel` at 0.3 m/s and 0.9 rad/s moves it (`explore_map.vmove`); turns under 25 degrees
+    are too short a burst to start, so it drives at an angle instead (X-drive). Quick shaking
+    bursts freed it when wedged.
+  - **SLAM bends the patio.** Tag sightings sit on the right walls of the raw SLAM map, but the map
+    itself has a ~30 degree kink halfway along the patio (one run: 18 % short instead). A rigid fit
+    of the map to the tags then rotates the walls off the zero line. Tie the map to Eric's marks
+    locally (dots, tags), not with one rigid fit. Golden map of the marks: `pis/slam/datums_map.png`
+    (`pis/tools/datums_map.py`).
+  - **Dot tie** (`pis/tools/dot_tie.py`): robot placed by Eric with the floor camera on dot 3,
+    facing tag 4: tag 4 seen 1.89 m from the centre, 1.82 m by tape (6 cm); heading 88 degrees.
+    `pis/scratch/explore/ties.jsonl`.
+  - Tags not in `datums.md`: **15** (on a grey cabinet, ~0.67 m up) and **18** (leaning board,
+    'ID 18'), both outside.
+  - At night the robot's own shadow hides the floor under the floor camera; the dot detector also
+    takes white paint specks for dots. Low cabinet legs, a patio heater base and a trash can were
+    missed by lidar and depth: the robot wedged on each.
+
 Deploy: `./pis/play.sh playbooks/golem_web.yml` (role `golem_web`;
 `golem_web_front` and `golem_ip4` in heimdall's host_vars, `golem_web_status`
 in thor's, `golem_web_api` in vidar's). The drive status goes through a file, not a ROS topic, because
@@ -309,8 +553,7 @@ heimdall's web_video_server shows any image topic on the ROS domain:
 - heimdall showed under-voltage twice on 2026-11-29 (none in the hour after
   its power cycle) and froze when it compiled the lidar driver with four
   jobs. `/opt/rplidar_ws` and the udev rule are still on it, unused.
-- DDS between the Pis is not pinned to the wired network yet; only thor's
-  drive services list heimdall's wired address as a peer.
+- No bridge yet for ROS topics that should reach off the robot (see Network).
 - Navigation (slam_toolbox, nav2) on thor.
 
 ## Change log

@@ -7,6 +7,10 @@
   ansible.builtin.include_tasks: front.yml
   when: golem_web_front | bool
 
+- name: Tags from the USB camera
+  ansible.builtin.include_tasks: tags.yml
+  when: golem_web_tags | bool
+
 - name: Drive status over HTTP on the wired network
   ansible.builtin.include_tasks: status.yml
   when: golem_web_status | bool

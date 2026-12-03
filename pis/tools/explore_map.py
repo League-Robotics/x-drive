@@ -257,6 +257,49 @@ def save_map(base, world, name):
                                                     'h': world.h, 'pose': world.pose, 'saved': time.strftime('%F %T')}))
 
 
+def vmove(base, dist=0.0, turn=0.0, v=0.3, w=0.9, aside=0.0):
+    """Drive by timed velocity bursts (`xdq vel`), not `xdq goto`: a goto creeps so slowly at its end
+    that with 20 lb aboard on rough concrete the wheels never bite, the drive node calls it stuck
+    and turns the robot 30 degrees to 'free' it (2026-12-02 night). Firm bursts at 0.3 m/s and
+    0.9 rad/s move it; the lidar guard still limits them. Returns goto-style {'result', 'start', 'end'}."""
+    def pose():
+        d = get(base + '/drive/status.json')
+        return [d['x'], d['y'], d['yaw_deg']]
+    s0 = pose()
+    if turn:
+        secs = abs(math.radians(turn)) / w
+        xd(f'vel -- 0 0 {math.copysign(w, turn):.2f} {secs:.2f}', timeout=secs + 20)
+    if dist:
+        # aside: drive at this many degrees off straight ahead without turning (the X-drive can);
+        # small turns are too short a burst to break the wheels loose.
+        secs = abs(dist) / v
+        vx, vy = math.copysign(v, dist) * math.cos(math.radians(aside)), math.copysign(v, dist) * math.sin(math.radians(aside))
+        xd(f'vel -- {vx:.3f} {vy:.3f} 0 {secs:.2f}', timeout=secs + 20)
+    time.sleep(0.3)
+    s1 = pose()
+    r = {'start': s0, 'end': s1, 'result': ''}
+    r['result'] = 'reached' if done_enough(r, dist=dist, turn=turn) else 'short'
+    return r
+
+
+def done_enough(r, dist=0.0, turn=0.0):
+    """A move counts when it got most of the way. With 20 lb aboard on rough concrete the last few
+    cm crawl too slowly for the wheels to bite, and the drive node then calls the robot stuck
+    (12 mm in 2.5 s) though it is at its goal (2026-12-02 evening, outside)."""
+    if r.get('result') == 'reached':
+        return True
+    s, e = r.get('start'), r.get('end')
+    if not (s and e):
+        return False
+    moved = math.hypot(e[0] - s[0], e[1] - s[1])
+    turned = abs(math.remainder(math.radians(e[2] - s[2]), 2 * math.pi))
+    # The planner looks again before every move, so part of a move is progress: half the turn, or
+    # 10 cm (or 60 %) of the way.
+    if dist:
+        return moved >= min(0.6 * dist, 0.10)
+    return turned >= 0.5 * abs(math.radians(turn))
+
+
 def step_toward(base, goal, margin, step, v=0.2, w=0.7, note=''):
     """One planned move toward goal (map x, y). Returns 'there', 'moved', 'blocked' or 'failed'."""
     wd = World(base, set(), margin)
@@ -277,12 +320,15 @@ def step_toward(base, goal, margin, step, v=0.2, w=0.7, note=''):
             aim = p
     dist = math.hypot(aim[0] - here[0], aim[1] - here[1])
     turn = math.degrees((math.atan2(aim[1] - here[1], aim[0] - here[0]) - pose[2] + math.pi) % (2 * math.pi) - math.pi)
-    if abs(turn) > 4:
-        r = xd(f'goto 0 0 {turn:.1f} --base --w {w} --timeout 25')
-        if r.get('result') != 'reached':
+    aside = 0.0
+    if abs(turn) > 25:
+        r = vmove(base, turn=turn)
+        if not done_enough(r, turn=turn):
             return 'failed'
-    r = xd(f'goto {dist:.2f} 0 0 --base --v {v} --timeout 25')
-    return 'moved' if r.get('result') == 'reached' else 'failed'
+    else:
+        aside = turn
+    r = vmove(base, dist=dist, aside=aside)
+    return 'moved' if done_enough(r, dist=dist) else 'failed'
 
 
 def main():
@@ -347,7 +393,7 @@ def main():
                     print(f'step {n}: {len(all_fr)} unexplored edges remain but none can be reached with '
                           f'{ROBOT_R + a.margin:.2f} m of clearance. Done.'); break
                 if empty == 2:                       # a look around often opens the map up
-                    xd(f'goto 0 0 120 --base --w {a.w} --timeout 20')
+                    vmove(a.base, turn=120)
                 time.sleep(2); continue
             empty = 0
             _, target, plan = min(options, key=lambda o: o[0])
@@ -383,9 +429,12 @@ def main():
         turn = math.degrees((math.atan2(aim[1] - here[1], aim[0] - here[0]) - pose[2] + math.pi) % (2 * math.pi) - math.pi)
         print(f'step {n}: at ({pose[0]:+.2f}, {pose[1]:+.2f}); {len(fr)} unexplored edges; going to ({target[0]:+.2f}, {target[1]:+.2f}), '
               f'{length:.1f} m by path; turn {turn:+.0f}, forward {dist:.2f}', flush=True)
-        if abs(turn) > 4:
-            r = xd(f'goto 0 0 {turn:.1f} --base --w {a.w} --timeout 25')
-            if r.get('result') not in ('reached',):
+        aside = 0.0
+        if abs(turn) <= 25:
+            aside = turn                  # drive at an angle instead (X-drive); a short turn will not start
+        else:
+            r = vmove(a.base, turn=turn)
+            if not done_enough(r, turn=turn):
                 print(f'         turn: {r.get("result")} {r.get("note", "")}', flush=True)
                 fails += 1; dead.append((target[0], target[1], n + 10)); target = None
                 if fails > 25:
@@ -399,16 +448,17 @@ def main():
             extra.update(new)
             w2 = World(a.base, extra, a.margin)
             p2 = w2.pose
-            ahead = (p2[0] + dist * math.cos(p2[2]), p2[1] + dist * math.sin(p2[2]))
+            hd = p2[2] + math.radians(aside)
+            ahead = (p2[0] + dist * math.cos(hd), p2[1] + dist * math.sin(hd))
             while dist > 0.1 and not w2.clear_line((p2[0], p2[1]), ahead):
                 dist -= 0.1
-                ahead = (p2[0] + dist * math.cos(p2[2]), p2[1] + dist * math.sin(p2[2]))
+                ahead = (p2[0] + dist * math.cos(hd), p2[1] + dist * math.sin(hd))
         except (RuntimeError, OSError):
             dist = 0.0
         if dist < 0.12:
             print('         not clear that way on a second look; replanning', flush=True)
             continue
-        r = xd(f'goto {dist:.2f} 0 0 --base --v {a.v} --timeout 25')
+        r = vmove(a.base, dist=dist, aside=aside)
         res = r.get('result')
         print(f'         forward {dist:.2f} m: {res} in {r.get("secs", "?")} s {r.get("note", "")}', flush=True)
         if res != 'reached':

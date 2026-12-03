@@ -18,6 +18,24 @@
 golem_web_front: false
 golem_web_api: false
 golem_web_status: false
+#   golem_web_tags: true     (heimdall) tag_camera.py on each camera in golem_web_tag_cameras,
+#                                     served at /<name>/ (tags.json, frame.jpg, full.jpg)
+golem_web_tags: false
+golem_web_tag_cameras:
+  - name: tags                  # the downward floor camera (Microdia/Sonix)
+    device: /dev/v4l/by-id/usb-Sonix_Technology_Co.__Ltd._USB_2.0_Camera_SN0001-video-index0
+    size: 1920x1080
+    families: 25h9,36h11
+    lines: true
+    cal: floorcam_cal.json      # pis/slam/floorcam_cal.json, copied next to the script
+  - name: ceiling               # looking up at the ceiling tags (AUKEY PC-LM1E), 6 cm ahead of the centre of rotation (Eric), 2026-12-02
+    device: /dev/v4l/by-id/usb-Vimicro_corp._AUKEY_PC-LM1E_Camera_AUKEY_PC-LM1E_Audio-video-index0
+    size: 1920x1080
+    families: 25h9
+    lines: false
+    cal: ""
+    intrinsics: ceilingcam_intrinsics.json   # pis/slam/, from AprilCam's calibrator (26 views, 0.47 px rms)
+golem_web_tags_v4l2: ""         # camera controls, v4l2-ctl --set-ctrl syntax (all cameras)
 
 robot_name: golem
 # The robot's own address: a second address on the front Pi's Wi-Fi, so the

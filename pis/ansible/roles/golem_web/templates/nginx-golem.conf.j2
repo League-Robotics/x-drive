@@ -26,6 +26,16 @@ server {
         proxy_read_timeout 10s;
     }
 
+{% if golem_web_tags %}
+{% for cam in golem_web_tag_cameras %}
+    # AprilTags from heimdall's {{ cam.name }} camera (tag_camera.py): tags.json, frame.jpg, full.jpg.
+    location /{{ cam.name }}/ {
+        alias /run/golem_{{ cam.name }}/;
+        add_header Cache-Control "no-store";
+    }
+{% endfor %}
+
+{% endif %}
 {% if golem_web_video_upstream %}
     # Any ROS image topic as MJPEG (a web_video_server): /video/stream?topic=...
     location /video/ {

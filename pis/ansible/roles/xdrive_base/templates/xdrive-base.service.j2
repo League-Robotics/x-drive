@@ -12,7 +12,8 @@ RuntimeDirectoryMode=0755
 User={{ xdrive_base_user }}
 Environment=ROS_DOMAIN_ID={{ ros_domain_id }}
 Environment=ROS_LOCALHOST_ONLY=0
-Environment=FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+# Transports: UDP on the wired network only, from /etc/ros/fastdds_wired.xml (role ros_wired;
+# FASTDDS_BUILTIN_TRANSPORTS=UDPv4 was here before that).
 # NOT RMW_FASTRTPS_PUBLICATION_MODE=ASYNCHRONOUS: it cured the control-loop stalls (a synchronous
 # publish of /tf over the Wi-Fi blocks for up to 0.7 s holding Python's lock; --debug-stalls shows
 # it), but with it set this node received no /scan at all, so the guard blocked every straight

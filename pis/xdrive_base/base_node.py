@@ -38,7 +38,7 @@ import serial
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pidf  # noqa: E402
-from control import (Config, Controller, Estimator, ImuCheck, LiftDetector, Recovery, SlipDetector, StuckDetector, WheelLoop, friction_share, guard_scale,  # noqa: E402
+from control import (Config, Controller, Estimator, ImuCheck, LiftDetector, Recovery, SlipDetector, StuckDetector, TractionSeeker, WheelLoop, friction_share, guard_scale,  # noqa: E402
                      rot, wheels, wrap)
 from otos import OTOS  # noqa: E402
 from revhub.bno055 import HubBNO055  # noqa: E402
@@ -102,6 +102,8 @@ def parse_args(argv=None):
                         'written until it loses power). 10,3,0 is the hub\'s own (slow to start a wheel). Stepping all four wheels '
                         'at 80,12,0 browned out the Pis on 2026-11-30.')
     p.add_argument('--battery-stop-mv', type=int, default=10400, help='refuse to drive below this')
+    p.add_argument('--traction', choices=('on', 'off'), default='on',
+                   help='while driven by velocity commands, turn toward a heading where all four wheels bear when a pair spins')
     p.add_argument('--log', default='', help='CSV of every tick (for tuning)')
     p.add_argument('--status-file', default='', help='also write the /xdrive/status JSON here, twice a second')
     return p.parse_args(argv)
@@ -134,10 +136,12 @@ class Base:
         self.slips = 0
         self.hub = self.vels = self.otos = self.imu = None
         self.failed = False
+        if a.log and os.path.exists(a.log):           # keep the last run's log: a restart mid-survey lost it (2026-12-02)
+            os.replace(a.log, a.log + '.prev')
         self.logf = open(a.log, 'w') if a.log else None
         if self.logf:
             self.logf.write('wall,state,x,y,th,vx,vy,wz,rx,ry,rth,spx,spy,spw,ux,uy,uw,w0,w1,w2,w3,'
-                            'm0,m1,m2,m3,bno,diff,guard,tick_ms,upx,upy,gyx,gyy,lax,lay,imu_new\n')
+                            'm0,m1,m2,m3,bno,diff,guard,tick_ms,upx,upy,gyx,gyy,lax,lay,imu_new,trac,seek\n')
 
     # ── hub ────────────────────────────────────────────────────────────
     def open_session(self):
@@ -200,7 +204,9 @@ class Base:
                  self.lift.height)
         # Only a real lift voids the map. A bump or a shove also reads as 'handled' (2026-11-30: a
         # 1.5 s jolt mid-tour gave +0.19 m and threw the map away), so ask for a bench-sized excursion.
-        if e['peak'] >= self.a.lift_reset_m and self.a.lift_hook and self.a.lift_action == 'stop':
+        # And for one that lasted: jolts at 0.4 m/s read as up to +0.37 m in 2.3 s (2026-12-02), and
+        # the reset that followed took the navigator down in the middle of a lap and left it lost.
+        if e['peak'] >= self.a.lift_reset_m and e['secs'] >= 3.0 and self.a.lift_hook and self.a.lift_action == 'stop':
             url = self.a.lift_hook + ('&' if '?' in self.a.lift_hook else '?') + \
                 'dz=%.2f&height=%.2f' % (e['dz'], self.lift.height)
 
@@ -260,6 +266,8 @@ class Base:
         slow_warned = 0.0
         stuck = StuckDetector()
         slip = SlipDetector()
+        seek = self.seek = TractionSeeker()
+        seek.enabled = a.traction == 'on'
         stuck_until = 0.0
         wheel_t = time.monotonic()
         self.wheel_meas, self.wheel_dt = [0] * 4, period
@@ -332,6 +340,9 @@ class Base:
                     self.ctl.set_goal(x, y, yaw, arg.get('v'), arg.get('w'))
                 elif kind == 'stop':
                     self.ctl.reset(pose)
+                elif kind in ('traction_on', 'traction_off'):
+                    seek.enabled = kind == 'traction_on'
+                    log.info('traction seeking %s', 'on' if seek.enabled else 'off')
                 elif kind == 'zero' or kind == 'calibrate':
                     self.command_wheels([0, 0, 0, 0], applied)
                     time.sleep(0.5)
@@ -367,6 +378,16 @@ class Base:
             else:
                 if t0 < stuck_until:                # after a stuck stop: ignore commands for a moment
                     twist = (0.0, 0.0, 0.0)
+                # Driven by velocity commands (the navigator, the gamepad) and a pair of wheels has
+                # no grip: turn toward a heading where all four bear, whatever turn was asked for.
+                self.seek_wz = None
+                if self.ctl.goal is None:
+                    self.seek_wz = seek.update(t0, self.wheel_dt, self.wheel_meas,
+                                               wheels(self.cfg, self.est.vx, self.est.vy, self.est.wz),
+                                               math.hypot(twist[0], twist[1]) > 0.06,
+                                               math.hypot(self.est.vx, self.est.vy) / max(1e-3, math.hypot(self.ctl.sp[0], self.ctl.sp[1])))
+                    if self.seek_wz is not None:
+                        twist = (twist[0], twist[1], self.seek_wz)
                 u = self.ctl.step(period, pose, twist, scale)
                 if self.ctl.goal_reached(pose) and self.recover.active:
                     nxt = self.recover.next(pose)            # a step of a recovery done: the next one
@@ -398,6 +419,8 @@ class Base:
                         self.ctl.state = 'stuck'
                         u = (0.0, 0.0, 0.0)
                         stuck_until = t0 + 2.0
+                if seek.active:
+                    self.note = (self.note + ' ' if self.note else '') + 'turning for grip'
                 if self.recover.active:
                     self.note = (self.note + ' ' if self.note else '') + 'getting unstuck (%s)' % self.recover.phase
                 if t0 < stuck_until:
@@ -475,7 +498,8 @@ class Base:
                     # robot, plus how the hub is mounted), roll and pitch rates, and acceleration with
                     # gravity taken out: for the floor map (pis/tools/floor_map.py).
                     + (lambda q: f',{2 * (q[1] * q[3] - q[0] * q[2]):.5f},{2 * (q[2] * q[3] + q[0] * q[1]):.5f}')(imu.quat)
-                    + f',{imu.gyro[0]:.2f},{imu.gyro[1]:.2f},{imu.lin_accel[0]:.2f},{imu.lin_accel[1]:.2f},{int(fresh_imu)}\n')
+                    + f',{imu.gyro[0]:.2f},{imu.gyro[1]:.2f},{imu.lin_accel[0]:.2f},{imu.lin_accel[1]:.2f},{int(fresh_imu)}'
+                    + f',{seek.d:.0f},{(9.0 if getattr(self, "seek_wz", None) is None else self.seek_wz):.2f}\n')
                 if tick % 25 == 0:
                     self.logf.flush()
             self.stop.wait(max(0.0, period - dt))
@@ -530,7 +554,7 @@ class Base:
                 self.pending.append(('goto', dict(x=m.pose.position.x, y=m.pose.position.y, yaw=yaw)))
 
         def on_cmd(m):
-            if m.data in ('stop', 'zero', 'calibrate'):
+            if m.data in ('stop', 'zero', 'calibrate', 'traction_on', 'traction_off'):
                 with self.lock:
                     self.pending.append((m.data, None))
 
@@ -639,6 +663,8 @@ class Base:
                              drifting_apart_deg_s=round(math.degrees(s['rate']), 3),
                              hub_tilt_deg=round(m.tilt_deg, 1)),
                     unstuck=dict(turns=self.slips, now=self.recover.phase),
+                    traction=dict(on=self.seek.enabled, active=self.seek.active, holding=time.monotonic() < self.seek.hold_until,
+                                  d=round(self.seek.d), found=self.seek.count, gave_up=self.seek.failed),
                     lift=dict(in_hand=self.lift.handled, surface_m=round(self.lift.height, 2),
                               count=self.lift.count, last=self.lift.last),
                     worst_tick_ms=round(s['worst'] * 1000, 1)))

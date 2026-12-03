@@ -1,0 +1,9 @@
+{
+ "note": "Orbbec Gemini 2 colour camera at 1280x720 (2026-12-02): /camera/color/camera_info and TF base_link -> camera_color_optical_frame. The camera is upside down; the sensor API's /api/frame/color.jpg is turned 180 degrees for viewing, so its pixel (u, v) is raw (1279 - u, 719 - v).",
+ "width": 1280, "height": 720,
+ "K": [[687.7281494140625, 0.0, 642.7853393554688], [0.0, 687.9037475585938, 358.00982666015625], [0.0, 0.0, 1.0]],
+ "D": [48.79075241088867, -110.82796478271484, -0.0003776866942644119, 0.00016258604591712356, 119.78175354003906, 48.61348342895508, -110.44029998779297, 119.8897933959961],
+ "base_to_optical_t": [0.202, 0.014, 0.102],
+ "base_to_optical_q_xyzw": [0.449, 0.449, 0.546, 0.547],
+ "view_flipped": true
+}

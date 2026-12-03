@@ -71,3 +71,7 @@ golem_ip4_retired: 192.168.4.100
 
 # Lifted on or off the bench: vidar clears the SLAM map (golem sensor API).
 xdrive_base_lift_hook: "http://10.77.0.144:8081/api/map/reset"
+
+# DDS on the wired network only (role ros_wired). Drive node stays UDP-only, as before.
+ros_wired_shm: false
+ros_wired_units: [xdrive-base, motion-control]

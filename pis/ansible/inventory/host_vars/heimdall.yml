@@ -42,3 +42,9 @@ install_rplidar: false
 # (sensors) and thor (drive status) over the wired network.
 golem_web_front: true
 golem_ip4: 192.168.4.100
+
+# DDS on the wired network only (role ros_wired).
+ros_wired_units: [web-video-server, ros-cameras, camera-color-relay]
+
+# AprilTags from the USB camera (Microdia, looking down at the floor ahead), served at /tags/.
+golem_web_tags: true

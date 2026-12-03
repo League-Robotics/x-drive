@@ -1,0 +1,7 @@
+# Keep the robot's ROS traffic on its wired network (pis/ansible/roles/ros_wired).
+#   ./pis/play.sh playbooks/ros_wired.yml
+- name: DDS on the wired network only
+  hosts: ros_nodes
+  become: true
+  roles:
+    - role: ros_wired

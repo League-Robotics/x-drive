@@ -1,0 +1,11 @@
+---
+# Keep the robot's own ROS (DDS) traffic on its wired network: every ROS process on the Pi loads
+# a Fast DDS profile that only uses these interfaces. Traffic that should reach off the robot is
+# to go through a bridge chosen for it, not out of every node over the Wi-Fi.
+ros_wired_interfaces: [eth0, lo]
+ros_wired_profile: /etc/ros/fastdds_wired.xml
+# Shared memory between processes on the same Pi (big camera images). Off where a node must stay
+# UDP-only (thor's drive node ran with FASTDDS_BUILTIN_TRANSPORTS=UDPv4 before this role).
+ros_wired_shm: true
+# Running ROS units to restart when the profile changes, so they load it.
+ros_wired_units: []
