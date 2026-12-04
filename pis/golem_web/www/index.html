@@ -92,12 +92,12 @@
     <div class="pixhelp">Click the floor and the robot drives there. Click a wall or furniture and it drives to 55 cm short of it. The round buttons turn it 45 degrees on the spot. Keys drive it while held: Up/W/8 forward, Down/S/2 back, Left/A/4 and Right/D/6 turn, Q/7 and E/9 strafe, Shift for half speed. <button class="act stop" id="b-stop2">Stop</button> <span id="pixnote"></span></div></section>
   <section><h2>Down: floor camera <small id="f-floorcam"></small></h2><div class="view" data-frame="floorcam" data-src="/tags/frame.jpg"><img alt=""><div class="msg">waiting for frames…</div></div></section>
   <section><h2>Up: ceiling camera <small id="f-ceilcam"></small></h2><div class="view" data-frame="ceilcam" data-src="/ceiling/frame.jpg"><img alt=""><div class="msg">waiting for frames…</div></div></section>
-  <section><h2>Map and lidar <small id="f-map"></small></h2><div class="view tall"><canvas id="map"></canvas></div></section>
+  <section><h2>What the lidar has seen <small id="f-map"></small></h2><div class="view tall"><canvas id="map"></canvas></div></section>
 </main>
 <main id="cloudpage" style="display:none; grid-template-columns:1fr">
   <section><h2>Point cloud and lidar ring <small>the last 3 minutes, 4 cm cubes, newest point in each; drag to turn, wheel to zoom; streams only while this tab is open</small></h2><div class="view" style="aspect-ratio:auto; height:calc(100vh - 150px); cursor:grab"><canvas id="cloud"></canvas></div></section>
 </main>
-<footer>Depth colours: red near, blue far (0.2 to 4 m). Map: white free, black wall, grey unknown; small green dots are the live lidar scan. While the planner runs: pink is too close to something to drive, purple is something low seen by the depth camera, blue dots are unexplored edges, grey crosses are edges ruled out for now, the green line is the planned path and the green ring its target.</footer>
+<footer>Depth colours: red near, blue far (0.2 to 4 m). Cameras map: what the lidar has seen in the last 2 minutes, placed by where the robot thinks it is, coloured by age (green new, blue old), south up.</footer>
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
@@ -207,12 +207,6 @@ async function pollState() {
           if (p.overlay_png) { const im = new Image(); im.onload = () => { planImg = im; }; im.src = 'data:image/png;base64,' + p.overlay_png; }
         }).catch(() => {});
       }
-      if (state.map && state.map.key !== mapKey) {
-        const im = new Image(), key = state.map.key;
-        im.onload = () => { mapImg = im; mapKey = key; };
-        im.src = '/api/map.png?k=' + key;
-        mapKey = key;
-      }
     } catch (e) { state = null; setChip('c-sens', 'sensor API not answering', 'bad'); }
     drawMap();
     await sleep(document.hidden ? 1000 : 200);
@@ -236,53 +230,56 @@ function fit(canvas) {
   if (canvas.width !== Math.round(r.width * k)) { canvas.width = Math.round(r.width * k); canvas.height = Math.round(r.height * k); }
   return canvas.getContext('2d');
 }
+// The Cameras tab's map: no base map, only what the lidar has seen lately, placed in the shop by
+// the robot's own pose (the navigator's lidar cells, 5 cm, shop frame). Each cell is kept for
+// SEEN_KEEP s after it was last seen, at most SEEN_MAX of them (the oldest go first), and drawn
+// by age: bright green just seen, fading to dim blue. Laps that do not quite line up fade out.
+// South up, west right, like the Drive map (Eric, 2026-12-03: the SLAM base map was a wreck).
+const SEEN = new Map(), SEEN_MAX = 2000, SEEN_KEEP = 120;
+function seenAdd(now) {
+  if (!nav || !nav.pose || !(nav.loc || {}).known) return;
+  for (const [x, y] of nav.lidar || []) {
+    const k = Math.round(x * 20) + ',' + Math.round(y * 20);
+    SEEN.delete(k); SEEN.set(k, {x, y, t: now});          // re-inserted: the Map keeps the oldest first
+  }
+  for (const [k, v] of SEEN) { if (SEEN.size > SEEN_MAX || now - v.t > SEEN_KEEP) SEEN.delete(k); else break; }
+}
 function drawMap() {
-  const c = $('map'), g = fit(c);
+  const c = $('map'), g = fit(c), k = devicePixelRatio || 1, now = performance.now() / 1000;
   g.fillStyle = '#0a0c10'; g.fillRect(0, 0, c.width, c.height);
-  if (!state) return;
-  const pose = state.pose_map || state.pose_odom, m = state.map;
-  $('f-map').textContent = state.pose_map ? 'map frame' : pose ? 'odometry only (no SLAM pose)' : 'no pose';
-  // World window: the map if there is one, else 6 m around the robot.
-  let x0, y0, x1, y1;
-  if (m && mapImg) { x0 = m.origin[0]; y0 = m.origin[1]; x1 = x0 + m.w * m.res; y1 = y0 + m.h * m.res; }
-  else { const px = pose ? pose[0] : 0, py = pose ? pose[1] : 0; x0 = px - 3; x1 = px + 3; y0 = py - 3; y1 = py + 3; }
-  const s = Math.min(c.width / (x1 - x0), c.height / (y1 - y0)) * 0.96;
-  const ox = (c.width - (x1 - x0) * s) / 2, oy = (c.height - (y1 - y0) * s) / 2;
-  const X = x => ox + (x - x0) * s, Y = y => oy + (y1 - y) * s;          // north (+y) up
-  if (m && mapImg) { g.imageSmoothingEnabled = false; g.drawImage(mapImg, X(x0), Y(y1), (x1 - x0) * s, (y1 - y0) * s); }
-  g.strokeStyle = 'rgba(110,168,254,.35)'; g.lineWidth = 1;            // 1 m grid
-  g.beginPath();
+  const pose = nav && nav.pose;
+  const pts = [...SEEN.values()].filter(v => now - v.t <= SEEN_KEEP);
+  $('f-map').textContent = !pose ? 'no place in the shop: nothing to draw' :
+    pts.length + ' lidar cells seen in the last ' + SEEN_KEEP / 60 + ' min, by age (green new, blue old); south up';
+  if (!pose && !pts.length) return;
+  // Window: everything kept and the robot, at least 5 m across.
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of pts.concat(pose ? [{x: pose[0], y: pose[1]}] : [])) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  const grow = (a, b) => { const m = Math.max(0, 5 - (b - a)) / 2 + 0.4; return [a - m, b + m]; };
+  [x0, x1] = grow(x0, x1); [y0, y1] = grow(y0, y1);
+  // Drawn in the shop frame (x right, y up) and turned a quarter turn clockwise: south at the top.
+  const s = Math.min(c.width / (y1 - y0), c.height / (x1 - x0)) * 0.98;
+  const W = (x1 - x0) * s, H = (y1 - y0) * s, cx0 = (c.width - H) / 2, cy0 = (c.height - W) / 2;
+  const X = x => (x - x0) * s, Y = y => (y1 - y) * s;
+  g.save(); g.transform(0, 1, -1, 0, cx0 + H, cy0);
+  g.strokeStyle = 'rgba(110,168,254,.22)'; g.lineWidth = 1; g.beginPath();
   for (let x = Math.ceil(x0); x <= x1; x++) { g.moveTo(X(x), Y(y0)); g.lineTo(X(x), Y(y1)); }
   for (let y = Math.ceil(y0); y <= y1; y++) { g.moveTo(X(x0), Y(y)); g.lineTo(X(x1), Y(y)); }
   g.stroke();
-  // The planner's view, while it is fresh: keep-out, unexplored edges, ruled-out spots, path, target.
-  const kp = devicePixelRatio || 1;
-  if (plan && plan.t && state.t - plan.t < 30) {
-    if (planImg) {
-      const ax = plan.origin[0], ay = plan.origin[1], bx = ax + plan.w * plan.res, by = ay + plan.h * plan.res;
-      g.imageSmoothingEnabled = false; g.drawImage(planImg, X(ax), Y(by), (bx - ax) * s, (by - ay) * s);
-    }
-    g.fillStyle = '#2a78d6';
-    for (const [fx, fy] of plan.frontiers || []) { g.beginPath(); g.arc(X(fx), Y(fy), 4 * kp, 0, 7); g.fill(); }
-    g.strokeStyle = '#8b93a5'; g.lineWidth = 1.5 * kp;
-    for (const [dx, dy] of plan.dead || []) {
-      g.beginPath(); g.moveTo(X(dx) - 4 * kp, Y(dy) - 4 * kp); g.lineTo(X(dx) + 4 * kp, Y(dy) + 4 * kp);
-      g.moveTo(X(dx) + 4 * kp, Y(dy) - 4 * kp); g.lineTo(X(dx) - 4 * kp, Y(dy) + 4 * kp); g.stroke();
-    }
-    if (plan.path && plan.path.length) {
-      g.strokeStyle = '#1baf7a'; g.lineWidth = 3 * kp; g.lineJoin = 'round'; g.beginPath();
-      plan.path.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.stroke();
-    }
-    if (plan.target) { g.strokeStyle = '#1baf7a'; g.lineWidth = 2.5 * kp; g.beginPath(); g.arc(X(plan.target[0]), Y(plan.target[1]), 8 * kp, 0, 7); g.stroke(); }
-    $('f-map').textContent = 'planner: ' + (plan.frontiers || []).length + ' unexplored edges' + (plan.note ? ', ' + plan.note : '');
+  const cell = Math.max(2 * k, 0.05 * s);
+  for (const p of pts) {
+    const a = Math.min(1, (now - p.t) / SEEN_KEEP);             // 0 new .. 1 about to go
+    g.fillStyle = `hsla(${145 + 75 * a}, ${80 - 40 * a}%, ${58 - 28 * a}%, ${1 - 0.65 * a})`;
+    g.fillRect(X(p.x) - cell / 2, Y(p.y) - cell / 2, cell, cell);
   }
-  if (!pose) return;
-  const [px, py, th] = pose, co = Math.cos(th), si = Math.sin(th), k = devicePixelRatio || 1;
-  if (state.scan) {
-    g.fillStyle = '#4cc38a';
-    for (const [bx, by] of state.scan) g.fillRect(X(px + co * bx - si * by) - k, Y(py + si * bx + co * by) - k, 2 * k, 2 * k);
-  }
-  drawRobot(g, X, Y, pose);
+  if (pose) drawRobot(g, X, Y, pose);
+  g.restore();
+  { const u = cx0 + 40 * k, v = cy0 + 40 * k, r = 18 * k;      // compass rose: south up, east left
+    g.fillStyle = 'rgba(10,12,16,.72)'; g.beginPath(); g.arc(u, v, r + 14 * k, 0, 7); g.fill();
+    g.strokeStyle = '#c9d1e3'; g.lineWidth = 1.5 * k; g.beginPath(); g.moveTo(u, v - r); g.lineTo(u, v + r); g.moveTo(u - r, v); g.lineTo(u + r, v); g.stroke();
+    g.fillStyle = '#ff7a6b'; g.beginPath(); g.moveTo(u, v + r + 3 * k); g.lineTo(u - 5 * k, v + r - 8 * k); g.lineTo(u + 5 * k, v + r - 8 * k); g.closePath(); g.fill();
+    g.fillStyle = '#e8ecf5'; g.font = 600 + ' ' + 11 * k + 'px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('S', u, v - r - 7 * k); g.fillText('N', u, v + r + 9 * k); g.fillText('E', u - r - 7 * k, v); g.fillText('W', u + r + 7 * k, v); }
 }
 function drawRobot(g, X, Y, pose) {
   const [px, py, th] = pose, co = Math.cos(th), si = Math.sin(th), k = devicePixelRatio || 1;
@@ -377,9 +374,10 @@ function drawNav() {
 }
 async function pollNav() {
   for (;;) {
-    if (!document.hidden && tab !== 'cams' && tab !== 'cloud') {
+    if (!document.hidden && tab !== 'cloud') {
       try {
         nav = await (await fetch('/api/nav', {cache: 'no-store'})).json();
+        seenAdd(performance.now() / 1000);
         const bad = /blocked|failed|waiting/.test(nav.state);
         setChip('n-state', nav.state + (nav.note ? ' · ' + nav.note : ''), bad ? 'warn' : nav.state === 'driving' ? 'ok' : '');
         setChip('n-v', nav.v.toFixed(2) + ' m/s');
@@ -395,7 +393,7 @@ async function pollNav() {
         const F = nav.floor || {};
         setChip('n-floor', !F.have ? 'not surveyed' : F.aligned ? 'uneven: squared up to it' : F.here ? (F.here[1] >= F.align_at ? 'uneven here' : 'even here') + ' (' + F.here[1].toFixed(0) + ')' : 'no survey here', F.aligned ? 'warn' : '');
       } catch (e) { nav = null; setChip('n-state', 'not answering', 'bad'); }
-      drawNav(); update3d();
+      if (tab !== 'cams') { drawNav(); update3d(); }
     }
     await sleep(200);
   }
