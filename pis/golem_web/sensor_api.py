@@ -49,7 +49,7 @@ from tf2_ros import Buffer, TransformListener
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gridmap import GridMap  # noqa: E402
-from navigator import Localizer, Navigator, match_anchor  # noqa: E402
+from navigator import AisleWalker, Localizer, Navigator, match_anchor  # noqa: E402
 
 BASE, MAP, ODOM = 'base_link', 'map', 'odom'
 
@@ -90,6 +90,14 @@ class Sensors:
         self.nav = Navigator(self.grid, args.allowed) if self.grid else None
         self.loc = Localizer(self.grid) if self.grid else None
         self.loc_n = 0
+        self.walker = AisleWalker()
+        self.ceiling = {'t': 0.0, 'tags': []}           # the up camera's last tags (heimdall, wired net)
+        try:
+            self.ceil_cfg = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ceiling_tags.json')))
+        except (OSError, ValueError):
+            self.ceil_cfg = None
+        if self.ceil_cfg and args.ceiling_url:
+            threading.Thread(target=self._ceiling_loop, daemon=True).start()
         self.drive = (0.0, None)       # (wall time, the drive node's status)
         self.match = None              # last fit of SLAM's map to the count grid
         self.vel_pub = node.create_publisher(Twist, '/cmd_vel_direct', 10)
@@ -514,6 +522,63 @@ class Sensors:
                 self.nav_unsynced = getattr(self, 'nav_unsynced', 0) + 1
         return self.tf(ODOM, BASE)
 
+    def _ceiling_loop(self):
+        import urllib.request
+        while True:
+            try:
+                with urllib.request.urlopen(self.args.ceiling_url, timeout=2) as r:
+                    d = json.load(r)
+                self.ceiling = {'t': float(d.get('t', 0.0)), 'tags': d.get('tags') or []}
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.4)
+
+    def save_loc(self, now, ob, loc):
+        """Every 5 s while it has a place (fitted or by odometry): the odometry -> shop transform and the odometry pose, so that a
+        restart of this API (not of the drive node: odometry would begin again) keeps the place."""
+        if ob is None or loc.O is None or now - getattr(self, 'loc_saved', 0.0) < 5.0:
+            return
+        self.loc_saved = now
+        try:
+            with open(os.path.join(self.args.grid_dir or '/var/lib/golem_grid', 'loc.json'), 'w') as f:
+                json.dump({'t': now, 'O': list(loc.O), 'odom': pose2d(ob)}, f)
+        except OSError:
+            pass
+
+    def load_loc(self, ob):
+        """At start: the saved transform, if odometry is where it was when it was saved."""
+        if getattr(self, 'loc_loaded', False) or ob is None:
+            return
+        self.loc_loaded = True
+        try:
+            d = json.load(open(os.path.join(self.args.grid_dir or '/var/lib/golem_grid', 'loc.json')))
+        except (OSError, ValueError):
+            return
+        o = pose2d(ob)
+        if math.hypot(o[0] - d['odom'][0], o[1] - d['odom'][1]) < 0.3 and abs(math.remainder(o[2] - d['odom'][2], 2 * math.pi)) < 0.2:
+            self.loc.O = tuple(d['O'])
+            self.loc.low_since = time.time()           # unsure until a scan fits
+            self.loc.info = {'how': 'carried over from before the restart (odometry unchanged)'}
+
+    def ceiling_sightings(self, now):
+        """Known ceiling tags in the up camera's newest frame (under a second old), as (tag x, tag y,
+        (forward, left) offset of the tag from base_link): camera height, turn and mirror from
+        ceiling_tags.json (tools/ceiling_survey.py)."""
+        c = self.ceil_cfg
+        if not c or now - self.ceiling['t'] > 1.0 or now < getattr(self, 'no_ceiling_until', 0.0):
+            return []
+        D = c['ceiling_m'] - c['camera_height_m']
+        yaw = math.radians(c['camera_yaw_deg'])
+        cy, sy = math.cos(yaw), math.sin(yaw)
+        out = []
+        for t in self.ceiling['tags']:
+            known = c['tags'].get(str(t.get('id')))
+            if t.get('family') != '25h9' or not known or not t.get('ray'):
+                continue
+            u, v = t['ray'][0] * D, (-t['ray'][1] if c.get('mirrored') else t['ray'][1]) * D
+            out.append((known['x'], known['y'], (cy * u - sy * v + 0.06, sy * u + cy * v)))
+        return out
+
     def nav_tick(self, dt):
         """One step of navigation. The pose in the shop comes from the Localizer (odometry, kept
         on the saved count grid by the lidar), not from SLAM's map, which bends as it grows."""
@@ -537,14 +602,41 @@ class Sensors:
         if jumped:
             loc.O = None                       # the drive node restarted: odometry began again
         self.loc_n += 1
+        self.load_loc(ob)
+        walk = None
         if pts is not None and scan is not getattr(self, 'loc_scan', None):
             if loc.lost(now):
-                if nav.v == 0.0 and rate < 0.05 and self.loc_n % 10 == 0:
-                    loc.find(pts[:, :2], pose2d(obs))
+                # Lost: gather what the lidar sees into a local map, and while the robot is still
+                # try the ceiling tags (with the lidar picking the heading) and then the whole grid.
+                if rate < 0.6:
+                    loc.remember(pts[:, :2], pose2d(obs))
+                moving = self.walker.on and now >= getattr(self.walker, 'pause_until', 0.0)
+                if nav.v == 0.0 and rate < 0.05 and not moving and self.loc_n % 10 == 0 and now >= getattr(self, 'no_fit_until', 0.0):
+                    sight = self.ceiling_sightings(now)
+                    if not (sight and loc.try_ceiling(sight, loc.local_map(pose2d(obs)), pose2d(obs))):
+                        loc.find(pts[:, :2], pose2d(obs))
                     self.loc_scan = scan
+                    if not loc.lost(now) and self.walker.on:
+                        self.walker.stop('found myself (%s)' % loc.info.get('how'))
+                if loc.lost(now) and self.walker.on:
+                    walk = self.walker.cmd(now, pts[:, :2], pose2d(ob))
+                    self.walk_cmd = (now, walk)
             elif rate < 0.6 and self.loc_n % 3 == 0:
                 loc.update(pts[:, :2], pose2d(obs), now)
                 self.loc_scan = scan
+                if loc.unsure(now):
+                    # Going by odometry: keep gathering, and when still, try the ceiling tags and the
+                    # whole grid; a fit far from where odometry says is taken only if unmistakable.
+                    loc.remember(pts[:, :2], pose2d(obs))
+                    if nav.v == 0.0 and rate < 0.05 and self.loc_n % 30 == 0:
+                        sight = self.ceiling_sightings(now)
+                        if not (sight and loc.try_ceiling(sight, loc.local_map(pose2d(obs)), pose2d(obs))):
+                            loc.find(pts[:, :2], pose2d(obs), near=loc.shop(pose2d(obs)))
+                else:
+                    loc.forget()
+                self.save_loc(now, ob, loc)
+        if walk is None and self.walker.on and loc.lost(now) and now - getattr(self, 'walk_cmd', (0.0, None))[0] < 0.3:
+            walk = self.walk_cmd[1]            # between scans: keep the last command
         # Outside the shop the saved grid has little to fit the lidar to, and the OTOS under-reads
         # distance on the concrete out there (61 % less than the wheels, 2026-12-02), so with 'hold'
         # on and an anchor tying SLAM's map to the shop, follow SLAM wherever the fit is poor.
@@ -592,6 +684,15 @@ class Sensors:
         nav.refresh_static()
         nav.refresh_floor()
         cmd = nav.tick(now, pose, lidar, depth, drive, dt, origin, cam)
+        if walk is not None:                   # lost and walking the aisles to find itself
+            cmd = walk
+        elif self.walker.on and not loc.lost(now):
+            self.walker.stop('found myself (%s)' % loc.info.get('how'))
+        tele = getattr(self, 'teleop', (0.0, None))
+        if now - tele[0] < 0.3:                # driven by keys on the page: their command wins while held
+            cmd = tele[1]
+        elif tele[1] is not None:
+            self.teleop, cmd = (0.0, None), (0.0, 0.0, 0.0)   # keys let go: stop once
         self.floor_log(now, ob, loc, nav, cmd)
         if cmd is not None:
             m = Twist()
@@ -737,23 +838,43 @@ def make_handler(sensors):
                 n = int(self.headers.get('Content-Length', 0))
                 a_ = json.loads(self.rfile.read(n)) if 0 < n < 10000 else {}
                 self.send(json.dumps(sensors.pixel_goal(float(a_['u']), float(a_['v']), go=a_.get('go', True))).encode(), 'application/json')
+            elif self.path.split('?')[0] == '/api/nav/vel' and sensors.nav:
+                # Keyboard driving from the page: {vx, vy, wz} (m/s forward, left; rad/s left), sent
+                # every 0.1 s while a key is held; lapses 0.3 s after the last one (and the drive
+                # node stops 0.5 s after its last command), so a lost page cannot run the robot on.
+                n = int(self.headers.get('Content-Length', 0))
+                a_ = json.loads(self.rfile.read(n)) if 0 < n < 10000 else {}
+                cl = lambda v, m: max(-m, min(m, float(v or 0.0)))
+                c = (cl(a_.get('vx'), 0.45), cl(a_.get('vy'), 0.35), cl(a_.get('wz'), 1.4))
+                if any(c):
+                    if sensors.nav.goal is not None:
+                        sensors.nav.stop('driven by keys')
+                    sensors.walker.stop('driven by keys')
+                sensors.teleop = (time.time(), c)
+                self.send(b'{}', 'application/json')
             elif self.path.split('?')[0] in ('/api/nav/goto', '/api/nav/tour', '/api/nav/stop', '/api/nav/fit', '/api/nav/floor') and sensors.nav:
                 n = int(self.headers.get('Content-Length', 0))
                 a_ = json.loads(self.rfile.read(n)) if 0 < n < 100000 else {}
                 what = self.path.split('?')[0].rsplit('/', 1)[1]
                 if what == 'stop':
+                    sensors.walker.stop('stopped from the page')
                     sensors.nav.stop('stopped from the page')
                     sensors.vel_pub.publish(Twist())
                 elif what == 'goto':
                     sensors.nav.goto(a_['points'] if 'points' in a_ else [(a_['x'], a_['y'])], loop=bool(a_.get('loop')),
                                      spin=bool(a_.get('spin')), vmax=a_.get('vmax'), flyby=bool(a_.get('flyby')))
+                    if sensors.loc.lost(time.time()) and not sensors.walker.on:
+                        sensors.walker.start(time.time())     # find itself first, then go
                 elif what == 'tour':
                     pts = a_.get('points') or sensors.nav.tour_points(float(a_.get('spacing', 0.9)))
                     if pts:
                         sensors.nav.goto(pts, loop=bool(a_.get('loop', True)), spin=bool(a_.get('spin')), vmax=a_.get('vmax'), flyby=bool(a_.get('flyby')))
+                        if sensors.loc.lost(time.time()) and not sensors.walker.on:
+                            sensors.walker.start(time.time())
                 elif what == 'floor':             # {use: true|false}: square up to the surveyed floor, or not
                     sensors.nav.use_floor = bool(a_.get('use', True))
                     sensors.nav.drive4 = bool(a_.get('drive4', True))
+                    sensors.nav.face_forward = bool(a_.get('face_forward', True))
                     sensors.nav.track = bool(a_.get('track', True))
                     if a_.get('v_rough'):
                         sensors.nav.v_rough = min(0.5, max(0.05, float(a_['v_rough'])))
@@ -769,6 +890,13 @@ def make_handler(sensors):
                     sensors.nav.stop('finding myself')
                     sensors.loc.O = None
                     sensors.loc.hint = (float(a_['x']), float(a_['y'])) if 'x' in a_ else None
+                    sensors.loc.forget()
+                    if a_.get('no_ceiling'):         # a test of finding itself by the lidar alone
+                        sensors.no_ceiling_until = time.time() + float(a_['no_ceiling'])
+                    if a_.get('no_fit'):             # a test of the aisle walk: no fitting for this many s
+                        sensors.no_fit_until = time.time() + float(a_['no_fit'])
+                    if a_.get('walk', 'x' not in a_):  # no hint: walk the aisles until it knows
+                        sensors.walker.start(time.time())
                 self.send(json.dumps(sensors.nav.snapshot(time.time())).encode(), 'application/json')
             elif self.path.split('?')[0] == '/api/grid/save' and sensors.grid:
                 sensors.grid.save()
@@ -806,8 +934,10 @@ def make_handler(sensors):
                     out = sensors.nav.snapshot(time.time())
                     out['anchor'] = sensors.grid.anchor
                     out['fit'] = sensors.match
-                    out['loc'] = dict(sensors.loc.info, known=not sensors.loc.lost(time.time()), score=sensors.loc.score)
+                    out['loc'] = dict(sensors.loc.info, known=not sensors.loc.lost(time.time()), score=sensors.loc.score,
+                                      odometry=sensors.loc.unsure(time.time()))
                     out['unsynced'] = getattr(sensors, 'nav_unsynced', 0)
+                    out['walk'] = {'on': sensors.walker.on, 'note': sensors.walker.note}
                     self.send(json.dumps(out).encode(), 'application/json')
                 elif path == '/api/nav/base.png' and sensors.nav:
                     self.send(sensors.nav.base_image(), 'image/png')
@@ -818,6 +948,8 @@ def make_handler(sensors):
                         self.send(b'no floor map yet', 'text/plain', 404)
                 elif path == '/api/nav/tour' and sensors.nav:
                     self.send(json.dumps(sensors.nav.tour_points()).encode(), 'application/json')
+                elif path == '/api/nav/tour_legs' and sensors.nav:          # {stops, legs}: the drive between stops
+                    self.send(json.dumps(sensors.nav.tour()).encode(), 'application/json')
                 elif path == '/api/plan':
                     self.send(sensors.plan[1], 'application/json')
                 elif path == '/api/cloud_persist.bin':
@@ -858,6 +990,8 @@ def main():
     ap.add_argument('--accel', default='/camera/gyro_accel/sample', help="the 3D camera's IMU (sensor_msgs/Imu)")
     ap.add_argument('--no-level', dest='level', action='store_false',
                     help='do not level point clouds with the accelerometer')
+    ap.add_argument('--ceiling-url', default='http://10.77.0.155/ceiling/tags.json',
+                    help="the up camera's tags (heimdall, over the robot's wired net); '' = do not use them")
     ap.add_argument('--grid-dir', default='/var/lib/golem_grid', help="where the count grids are kept ('' = no grids)")
     ap.add_argument('--allowed', default='/var/lib/golem_grid/allowed.npz',
                     help='where the robot may be: a mask on the 1 cm shop grid (pis/tools/grid_draw.py)')

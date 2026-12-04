@@ -40,6 +40,9 @@
   #navview { position:relative; height:calc(100vh - 215px); min-height:380px; background:#0a0c10; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   #navview canvas { position:absolute; inset:0; width:100%; height:100%; }
   #navview.drive canvas { cursor:crosshair; }
+  #nav3d { position:absolute; inset:0; display:none; }
+  #nav3d canvas { cursor:crosshair; }
+  #nav3d .key { position:absolute; left:10px; bottom:8px; color:var(--dim); font-size:12px; pointer-events:none; }
   #navhelp { color:var(--dim); font-size:12px; }
   .view.clickdrive { cursor:crosshair; }
   .pixgoal { position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; border:3px solid #1baf7a; border-radius:50%; display:none; pointer-events:none; }
@@ -62,15 +65,14 @@
 </header>
 <nav>
   <button class="tab on" data-tab="drive">Drive</button>
-  <button class="tab" data-tab="routes">Routes</button>
   <button class="tab" data-tab="cams">Cameras</button>
   <button class="tab" data-tab="cloud" title="Only streams while this tab is open">Point cloud</button>
 </nav>
 <div id="navwrap">
   <div id="navbar">
     <button class="act stop" id="b-stop">Stop</button>
-    <button class="act" id="b-tour" style="display:none">Start the tour</button>
-    <button class="act" id="b-fit" title="Forget where I think I am and fit a lidar scan to the saved shop grid afresh">Find myself</button>
+    <button class="act" id="b-tour" title="Go round the tour stops (yellow), and round again, until Stop">Start the tour</button>
+    <button class="act" id="b-fit" title="Forget where I am and find myself afresh: ceiling tags and the lidar, walking down the middle of the aisles until the lidar fits the saved shop grid">Find myself</button>
     <div class="chip"><b>navigator</b><span id="n-state">–</span></div>
     <div class="chip"><b>speed</b><span id="n-v">–</span></div>
     <div class="chip"><b>room round robot</b><span id="n-clear">–</span></div>
@@ -78,13 +80,16 @@
     <div class="chip"><b>place in shop</b><span id="n-anchor">–</span></div>
     <div class="chip"><b>floor</b><span id="n-floor">–</span></div>
     <label class="chip" title="Grey lines: floor height contours. Yellow to red: a wheel goes light there at the wrong heading. Small squares: how to stand there."><input type="checkbox" id="c-floor" checked> floor map</label>
+    <label class="chip" title="The shop as a 3D model: Eric's boxes, 36 in. high, with the photos taken by the robot on their sides"><input type="checkbox" id="c-3d"> 3D</label>
+    <div class="chip" title="Drive by keyboard on this tab. Forward / back: Up Down, W S, numpad 8 2. Turn left / right: Left Right, A D, numpad 4 6. Strafe left / right: Q E, numpad 7 9. Hold Shift for half speed. Letting go stops the robot."><b>keys</b><span id="n-keys">arrows, WASD, numpad · Q E / 7 9 strafe</span></div>
+    <label class="chip" title="Keep the 3D view centred on the robot"><input type="checkbox" id="c-follow"> follow</label>
   </div>
-  <div id="navview" class="drive"><canvas id="nav"></canvas></div>
+  <div id="navview" class="drive"><canvas id="nav"></canvas><div id="nav3d"><div class="key">drag to turn, right-drag to pan, wheel to zoom; click the floor to send the robot there</div></div></div>
   <div id="navhelp"></div>
 </div>
 <main id="cams" style="display:none">
   <section><h2>Colour, depth and lidar <small id="f-combo"></small></h2><div class="view clickdrive" data-frame="combo"><img alt=""><div class="msg">waiting for frames…</div><div id="pixgoal" class="pixgoal"></div><button class="turn l" data-deg="45" title="Turn left 45 degrees">&#x21b6;</button><button class="turn r" data-deg="-45" title="Turn right 45 degrees">&#x21b7;</button></div>
-    <div class="pixhelp">Click the floor and the robot drives there. Click a wall or furniture and it drives to 55 cm short of it. The round buttons turn it 45 degrees on the spot. <button class="act stop" id="b-stop2">Stop</button> <span id="pixnote"></span></div></section>
+    <div class="pixhelp">Click the floor and the robot drives there. Click a wall or furniture and it drives to 55 cm short of it. The round buttons turn it 45 degrees on the spot. Keys drive it while held: Up/W/8 forward, Down/S/2 back, Left/A/4 and Right/D/6 turn, Q/7 and E/9 strafe, Shift for half speed. <button class="act stop" id="b-stop2">Stop</button> <span id="pixnote"></span></div></section>
   <section><h2>Down: floor camera <small id="f-floorcam"></small></h2><div class="view" data-frame="floorcam" data-src="/tags/frame.jpg"><img alt=""><div class="msg">waiting for frames…</div></div></section>
   <section><h2>Up: ceiling camera <small id="f-ceilcam"></small></h2><div class="view" data-frame="ceilcam" data-src="/ceiling/frame.jpg"><img alt=""><div class="msg">waiting for frames…</div></div></section>
   <section><h2>Map and lidar <small id="f-map"></small></h2><div class="view tall"><canvas id="map"></canvas></div></section>
@@ -94,6 +99,8 @@
 </main>
 <footer>Depth colours: red near, blue far (0.2 to 4 m). Map: white free, black wall, grey unknown; small green dots are the live lidar scan. While the planner runs: pink is too close to something to drive, purple is something low seen by the depth camera, blue dots are unexplored edges, grey crosses are edges ruled out for now, the green line is the planned path and the green ring its target.</footer>
 
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -102,8 +109,7 @@ const deg = r => r * 180 / Math.PI;
 // ── Tabs: Drive (click the map to send the robot there), Routes (the tour), Cameras ──
 let tab = 'drive';
 const HELP = {
-  drive: 'Click anywhere on the map and the robot plans a path there and follows it. Green line: the path (bright ahead, dim behind). Green cells: what the lidar sees now. Purple cells: things the depth camera sees standing on the floor. Red tint: outside the allowed area. Red cross: where the path is blocked. Grey lines: contours of the height of the floor, from the tilt of the robot. Yellow to red patches: floor where, turned the wrong way, the robot stands on three wheels and the fourth spins; the small squares there show how the robot turns itself to cross them (the square of its wheels lined up with the fold). South is at the top (see the compass rose); the grid is 1 m.',
-  routes: 'The tour: stops along the middle of every aisle, in the order they are visited (numbered, joined by the dashed line). Start the tour and the robot goes round them, and round again, until Stop. The solid green line is the path it is following now.',
+  drive: 'Click anywhere on the map and the robot plans a path there and follows it. Green line: the path (bright ahead, dim behind). Green cells: what the lidar sees now. Purple cells: things the depth camera sees standing on the floor. Red tint: outside the allowed area. Red cross: where the path is blocked. Grey lines: contours of the height of the floor, from the tilt of the robot. Yellow to red patches: floor where, turned the wrong way, the robot stands on three wheels and the fourth spins; the small squares there show how the robot turns itself to cross them (the square of its wheels lined up with the fold). South is at the top (see the compass rose); the grid is 1 m. Keys drive it directly while held: Up/W/8 forward, Down/S/2 back, Left/A/4 and Right/D/6 turn, Q/7 and E/9 strafe, Shift for half speed. Yellow numbered stops: the tour, in order; the dashed line is the drive from each to the next (Start the tour goes round them until Stop). 3D: the shop as boxes 36 in. high with the robot\'s photos on their sides; red posts are Eric\'s tags, white posts his dots, orange lines the two zero lines; the robot is drawn with its tag on top.',
 };
 function setTab(t) {
   tab = t;
@@ -113,9 +119,10 @@ function setTab(t) {
   $('cloudpage').style.display = t === 'cloud' ? '' : 'none';
   $('navwrap').style.display = t === 'cams' || t === 'cloud' ? 'none' : '';
   $('navview').classList.toggle('drive', t === 'drive');
-  $('b-tour').style.display = t === 'routes' ? '' : 'none';
   $('navhelp').textContent = HELP[t] || '';
-  if (t === 'routes') fetch('/api/nav/tour', {cache: 'no-store'}).then(r => r.json()).then(p => { tour = p; }).catch(() => {});
+  if (t !== 'drive' && t !== 'cams') keyStop();
+  show3d();
+  if (t === 'drive' && !tour) fetch('/api/nav/tour_legs', {cache: 'no-store'}).then(r => r.json()).then(p => { tour = p.stops; tourLegs = p.legs; }).catch(() => {});
   drawNav();
 }
 
@@ -310,6 +317,7 @@ function drawRobot(g, X, Y, pose) {
 }
 
 // ── Navigation map: the shop frame, what the navigator sees and plans ──
+let tourLegs = [];
 let nav = null, navBase = null, navBaseT = 0, tour = null, navXf = null, navFloor = null;
 async function post(url, body) {
   try { const r = await fetch(url, {method: 'POST', body: JSON.stringify(body || {})}); return await r.json(); } catch (e) { return null; }
@@ -339,9 +347,10 @@ function drawNav() {
   g.fillStyle = 'rgba(160,90,220,.85)'; for (const [x, y] of nav.depth || []) g.fillRect(X(x) - cell / 2, Y(y) - cell / 2, cell, cell);
   g.fillStyle = 'rgba(40,190,120,.9)'; for (const [x, y] of nav.lidar || []) g.fillRect(X(x) - cell / 2, Y(y) - cell / 2, cell, cell);
   const ring = (x, y, r, col, w) => { g.strokeStyle = col; g.lineWidth = w * k; g.beginPath(); g.arc(X(x), Y(y), r * k, 0, 7); g.stroke(); };
-  if (tab === 'routes' && tour && tour.length) {
+  if (tour && tour.length) {
     g.strokeStyle = 'rgba(229,180,84,.8)'; g.lineWidth = 1.5 * k; g.setLineDash([6 * k, 5 * k]); g.beginPath();
-    tour.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.stroke(); g.setLineDash([]);
+    for (const leg of tourLegs) leg.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)));
+    g.stroke(); g.setLineDash([]);
     g.font = 600 * 1 + ' ' + 12 * k + 'px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
     tour.forEach(([x, y], i) => { g.fillStyle = '#e5b454'; g.beginPath(); g.arc(X(x), Y(y), 9 * k, 0, 7); g.fill(); g.fillStyle = '#0a0c10'; label(i + 1, X(x), Y(y)); });
   }
@@ -378,13 +387,15 @@ async function pollNav() {
         const sn = nav.sensors, both = sn.lidar && sn.depth;
         setChip('n-sens', both ? 'lidar + depth' : sn.lidar ? 'lidar only' : sn.depth ? 'depth only' : 'nothing', both ? 'ok' : sn.lidar || sn.depth ? 'warn' : 'bad');
         const L = nav.loc || {};
-        setChip('n-anchor', L.known ? 'known (lidar on the saved grid, fit ' + (L.score || 0).toFixed(2) + ')' : 'lost: looking for myself' + (L.score ? ' (best fit ' + L.score + ')' : ''), L.known ? (L.score < 0.6 ? 'warn' : 'ok') : 'bad');
+        const W = nav.walk || {};
+        setChip('n-anchor', L.known && L.odometry ? 'by odometry (scans do not fit here; still trying)' : L.known ? 'known (' + (L.how || 'lidar') + ', fit ' + (L.score || 0).toFixed(2) + ')'
+          : 'lost: ' + (W.on ? W.note : 'looking for myself' + (W.note ? ' (' + W.note + ')' : '')) + (L.score ? ', best fit ' + L.score : ''), L.known ? (L.odometry || L.score < 0.6 ? 'warn' : 'ok') : 'bad');
         if (!navBase || Date.now() - navBaseT > 60000) { navBaseT = Date.now(); const im = new Image(); im.onload = () => { navBase = im; }; im.src = '/api/nav/base.png?t=' + navBaseT;
           const fi = new Image(); fi.onload = () => { navFloor = fi; }; fi.src = '/api/nav/floor.png?t=' + navBaseT; }
         const F = nav.floor || {};
         setChip('n-floor', !F.have ? 'not surveyed' : F.aligned ? 'uneven: squared up to it' : F.here ? (F.here[1] >= F.align_at ? 'uneven here' : 'even here') + ' (' + F.here[1].toFixed(0) + ')' : 'no survey here', F.aligned ? 'warn' : '');
       } catch (e) { nav = null; setChip('n-state', 'not answering', 'bad'); }
-      drawNav();
+      drawNav(); update3d();
     }
     await sleep(200);
   }
@@ -401,6 +412,212 @@ $('b-tour').addEventListener('click', () => post('/api/nav/tour', {loop: true}))
 $('b-fit').addEventListener('click', () => post('/api/nav/fit'));
 for (const b of document.querySelectorAll('nav button.tab')) b.addEventListener('click', () => setTab(b.dataset.tab));
 addEventListener('resize', drawNav);
+
+// ── 3D map: the shop box model (tools/shop_model.py, photos from tools/cabinet_photos.py, exported
+// by tools/shop3d_export.py to shop3d/), the robot as a simple model, and the navigator's live view.
+// Three.js world = shop frame: x north, y west, z up, metres. Opens looking south (south at the top).
+const V3 = {};
+function show3d() {
+  const on = $('c-3d').checked && tab === 'drive' && typeof THREE !== 'undefined';
+  $('nav3d').style.display = on ? 'block' : 'none';
+  $('nav').style.visibility = on ? 'hidden' : '';
+  if (on) init3d();
+}
+function robot3d() {
+  // Rough shapes at the right size: the chassis and wheels from ROBOT, heights estimated (lidar
+  // scan plane 0.31 m, forward camera 0.10 m, tag hat on the deck above the lidar).
+  const g = new THREE.Group(), M = (c, o) => new THREE.MeshLambertMaterial(Object.assign({color: c}, o || {}));
+  const box = (lx, ly, lz, x, y, z, mat, rz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(lx, ly, lz), mat); m.position.set(x, y, z); if (rz) m.rotation.z = rz; g.add(m); return m; };
+  const alu = M('#b9c0cc'), dark = M('#2a2d33'), red = M('#ec6a5e');
+  for (const sy of [-1, 1]) box(ROBOT.rail[0], ROBOT.rail[1], 0.04, 0, sy * ROBOT.rail_y, 0.06, alu);
+  for (const sx of [-1, 1]) box(ROBOT.flat[0], ROBOT.flat[1], 0.006, sx * ROBOT.flat_x, 0, 0.083, alu);
+  box(ROBOT.top[0], ROBOT.top[1], 0.006, 0, 0, 0.125, red);                         // top plate
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const ang = Math.atan2(sy, sx), wx = sx * ROBOT.wheel[0], wy = sy * ROBOT.wheel[1];
+    const ax = sx * ROBOT.arm[0], ay = sy * ROBOT.arm[1];
+    const arm = box(Math.hypot(wx - ax, wy - ay) + 0.02, 0.03, 0.006, (ax + wx) / 2, (ay + wy) / 2, 0.075, alu, ang);
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheel_d / 2, ROBOT.wheel_d / 2, ROBOT.wheel_w, 20), M('#e5b454'));
+    w.rotation.z = ang; w.position.set(wx, wy, ROBOT.wheel_d / 2); g.add(w);         // axle along the arm
+  }
+  box(0.04, 0.12, 0.03, 0.19, 0.014, 0.102, dark);                                    // forward 3D camera
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 12), M('#6ea8fe'));   // which way is forward
+  cone.rotation.z = -Math.PI / 2; cone.position.set(0.25, 0.014, 0.102); g.add(cone);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) box(0.012, 0.012, 0.14, sx * 0.055, sy * 0.055, 0.2, M('#d6d9de'));  // pavilion legs
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.06, 28), dark);
+  lid.rotation.x = Math.PI / 2; lid.position.set(0, 0, 0.30); g.add(lid);           // lidar
+  box(0.1, 0.1, 0.006, 0, 0, 0.355, M('#d6d9de'));                                    // deck
+  const tex = new THREE.TextureLoader().load('shop3d/tag62.png'); tex.encoding = THREE.sRGBEncoding; tex.magFilter = THREE.NearestFilter;
+  const hat = box(0.0716, 0.0716, 0.0015, 0, 0, 0.359, new THREE.MeshBasicMaterial({map: tex}));
+  hat.material = [M('#ffffff'), M('#ffffff'), M('#ffffff'), M('#ffffff'), new THREE.MeshBasicMaterial({map: tex}), M('#ffffff')];
+  hat.rotation.z = -Math.PI / 2;
+  return g;
+}
+async function init3d() {
+  if (V3.r) return;
+  const el = $('nav3d'), r = new THREE.WebGLRenderer({antialias: true});
+  r.setPixelRatio(devicePixelRatio || 1); r.outputEncoding = THREE.sRGBEncoding; el.prepend(r.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a0c10');
+  const cam = new THREE.PerspectiveCamera(45, 1, 0.03, 200); cam.up.set(0, 0, 1);
+  const ctl = new THREE.OrbitControls(cam, r.domElement);
+  cam.position.set(4.2, -0.2, 6.4); ctl.target.set(-0.7, -0.2, 0); ctl.update();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3f4a, 0.85));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.45); sun.position.set(3, 2, 6); scene.add(sun);
+  Object.assign(V3, {r, scene, cam, ctl, el});
+  // Live layers: floor image from the navigator, lidar, depth, path, goal, robot.
+  const pts = (col, size) => { const p = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({color: col, size})); scene.add(p); return p; };
+  V3.lidar = pts('#28be78', 0.05); V3.depth = pts('#a05adc', 0.05);
+  V3.path = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({color: '#1baf7a'})); scene.add(V3.path);
+  V3.goal = new THREE.Mesh(new THREE.RingGeometry(0.09, 0.13, 32), new THREE.MeshBasicMaterial({color: '#1baf7a', side: THREE.DoubleSide}));
+  V3.goal.visible = false; scene.add(V3.goal);
+  V3.robot = robot3d(); V3.robot.visible = false; scene.add(V3.robot);
+  V3.tour = new THREE.Group(); scene.add(V3.tour);
+  // The shop model.
+  const m = await (await fetch('shop3d/model.json')).json();
+  const shape = pts2 => { const s = new THREE.Shape(); pts2.forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); return s; };
+  const fl = new THREE.Mesh(new THREE.ShapeGeometry(shape(m.outline)), new THREE.MeshLambertMaterial({color: '#3a3d44'}));
+  fl.position.z = -0.002; scene.add(fl);
+  const COL = {wall: '#cfc8bb', cyan: '#3fc9d6', orange: '#f0973a'};
+  for (const b of m.boxes) {
+    const geo = new THREE.ExtrudeGeometry(shape(b.corners), {depth: b.height, bevelEnabled: false});
+    const mat = new THREE.MeshLambertMaterial({color: COL[b.kind] || '#999', transparent: b.kind === 'wall', opacity: b.kind === 'wall' ? 0.45 : 1});
+    const mesh = new THREE.Mesh(geo, mat); scene.add(mesh);
+    const ed = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({color: '#0a0c10', transparent: true, opacity: 0.5})); scene.add(ed);
+  }
+  // Eric's marks (the golden datums): tags as red posts with the tag on top, turned the way it
+  // faces where he gave it; dots as white posts; the two zero lines in orange on the floor.
+  const label = (text, x, y, z, col) => {
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 256; c.height = 64;
+    g.font = '600 34px system-ui'; const w = g.measureText(text).width + 20;
+    g.fillStyle = 'rgba(10,12,16,.75)'; g.fillRect(0, 8, w, 48); g.fillStyle = col; g.textBaseline = 'middle'; g.fillText(text, 10, 33);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: t, depthTest: false})); sp.center.set(0, 0.5);
+    sp.scale.set(0.8, 0.2, 1); sp.position.set(x, y, z); sp.renderOrder = 10; scene.add(sp);
+  };
+  const FACE = {N: 0, W: Math.PI / 2, S: Math.PI, E: -Math.PI / 2};
+  for (const k of m.marks || []) {
+    const tag = k.kind === 'tag', col = tag ? '#e0453a' : '#f2f2f2', h = tag ? 1.0 : 0.25;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, h, 10), new THREE.MeshLambertMaterial({color: col}));
+    post.rotation.x = Math.PI / 2; post.position.set(k.x, k.y, h / 2); scene.add(post);
+    const foot = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.09, 24), new THREE.MeshBasicMaterial({color: col, side: THREE.DoubleSide}));
+    foot.position.set(k.x, k.y, 0.004); scene.add(foot);
+    if (tag) {
+      const sq = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.155, 0.155), new THREE.MeshLambertMaterial({color: '#e0453a'}));
+      sq.position.set(k.x, k.y, h + 0.08); sq.rotation.z = FACE[k.facing] || 0; scene.add(sq);
+      if (!k.facing) sq.geometry = new THREE.BoxGeometry(0.155, 0.155, 0.155);
+    }
+    label(k.label, k.x, k.y, h + 0.22, tag ? '#ff8a7e' : '#ffffff');
+  }
+  for (const l of m.lines || []) {
+    const [ax, ay] = l.a, [bx, by] = l.b, len = Math.hypot(bx - ax, by - ay);
+    const st = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.035), new THREE.MeshBasicMaterial({color: '#f08a24'}));
+    st.position.set((ax + bx) / 2, (ay + by) / 2, 0.003); st.rotation.z = Math.atan2(by - ay, bx - ax); scene.add(st);
+    label(l.label, ax + (bx - ax) * 0.12, ay + (by - ay) * 0.12, 0.08, '#f5a24a');
+  }
+  const tl = new THREE.TextureLoader();
+  for (const f of m.faces) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(f.c.flat(), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const t = tl.load('shop3d/' + f.img); t.encoding = THREE.sRGBEncoding;
+    scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({map: t, side: THREE.DoubleSide})));
+  }
+  // Click (not drag) on the floor: drive there.
+  let down = null;
+  r.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  r.domElement.addEventListener('pointerup', e => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || e.button !== 0 || tab !== 'drive') return;
+    const b = r.domElement.getBoundingClientRect(), rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1), cam);
+    const p = new THREE.Vector3();
+    if (rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), p)) post('/api/nav/goto', {x: p.x, y: p.y});
+  });
+  (function frame() {
+    requestAnimationFrame(frame);
+    if (document.hidden || $('nav3d').style.display === 'none') return;
+    const w = el.clientWidth, h = el.clientHeight;
+    if (w && (V3.w !== w || V3.h !== h)) { V3.w = w; V3.h = h; r.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    ctl.update(); r.render(scene, cam);
+  })();
+}
+function update3d() {
+  if (!V3.r || !nav) return;
+  const set = (obj, list, z) => { obj.geometry.setAttribute('position', new THREE.Float32BufferAttribute((list || []).flatMap(([x, y]) => [x, y, z]), 3)); obj.geometry.computeBoundingSphere(); };
+  set(V3.lidar, nav.lidar, 0.31); set(V3.depth, nav.depth, 0.08);
+  const path = nav.path && nav.path.length ? nav.path.slice(Math.max(0, nav.at)) : [];
+  set(V3.path, path, 0.02);
+  V3.goal.visible = !!nav.goal; if (nav.goal) V3.goal.position.set(nav.goal[0], nav.goal[1], 0.01);
+  V3.robot.visible = !!nav.pose;
+  if (nav.pose) {
+    const [x, y, th] = nav.pose, p = V3.robot.position;
+    if ($('c-follow').checked && V3.robot.visible) { const dx = x - p.x, dy = y - p.y; V3.cam.position.x += dx; V3.cam.position.y += dy; V3.ctl.target.x += dx; V3.ctl.target.y += dy; }
+    p.set(x, y, 0); V3.robot.rotation.z = th;
+  }
+  if (tour && V3.tourOf !== tour) {                                     // the tour: numbered yellow stops, dashed line
+    V3.tourOf = tour; V3.tour.clear();
+    for (const leg of tourLegs) {                                        // the drive between stops, round the boxes
+      if (leg.length < 2) continue;
+      const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(leg.map(([x, y]) => new THREE.Vector3(x, y, 0.006))),
+                                new THREE.LineDashedMaterial({color: '#e5b454', dashSize: 0.12, gapSize: 0.08}));
+      ln.computeLineDistances(); V3.tour.add(ln);
+    }
+    tour.forEach(([x, y], i) => {
+      const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 64;
+      g.fillStyle = '#e5b454'; g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fill();
+      g.fillStyle = '#0a0c10'; g.font = '600 32px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, 32, 34);
+      const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+      const d = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), new THREE.MeshBasicMaterial({map: t, transparent: true}));
+      d.position.set(x, y, 0.008); d.rotation.z = Math.PI / 2; V3.tour.add(d);   // numbers read upright, south up
+    });
+  }
+}
+$('c-3d').checked = localStorage.getItem('golem3d') !== '0';
+$('c-3d').addEventListener('change', () => { localStorage.setItem('golem3d', $('c-3d').checked ? '1' : '0'); show3d(); drawNav(); });
+
+// ── Keyboard driving (Drive and Cameras tabs): body velocity straight to the drive node while keys are held ──
+// Forward and back move along the way the robot (its 3D camera) faces; left and right turn;
+// Q E (numpad 7 9) strafe. Sent every 0.1 s while held; the robot stops 0.3 s after the last.
+const KEYS = {
+  ArrowUp: 'f', KeyW: 'f', Numpad8: 'f', ArrowDown: 'b', KeyS: 'b', Numpad2: 'b',
+  ArrowLeft: 'l', KeyA: 'l', Numpad4: 'l', ArrowRight: 'r', KeyD: 'r', Numpad6: 'r',
+  KeyQ: 'sl', Numpad7: 'sl', KeyE: 'sr', Numpad9: 'sr',
+};
+const KV = 0.30, KS = 0.25, KW = 0.9;                // m/s forward, m/s strafe, rad/s turning
+const held = new Set();
+let keySlow = false, keyTimer = null;
+function keyCmd() {
+  const h = a => held.has(a) ? 1 : 0, k = keySlow ? 0.5 : 1;
+  return {vx: k * KV * (h('f') - h('b')), vy: k * KS * (h('sl') - h('sr')), wz: k * KW * (h('l') - h('r'))};
+}
+function keySend() {
+  const c = keyCmd();
+  post('/api/nav/vel', c);
+  const parts = [];
+  if (c.vx) parts.push(c.vx > 0 ? 'forward' : 'back');
+  if (c.vy) parts.push(c.vy > 0 ? 'strafe left' : 'strafe right');
+  if (c.wz) parts.push(c.wz > 0 ? 'turn left' : 'turn right');
+  setChip('n-keys', parts.length ? parts.join(' + ') + (keySlow ? ' (slow)' : '') : 'arrows, WASD, numpad · Q E / 7 9 strafe', parts.length ? 'ok' : '');
+}
+function keyStop() {
+  held.clear();
+  if (keyTimer) { clearInterval(keyTimer); keyTimer = null; keySend(); }
+}
+addEventListener('keydown', e => {
+  const a = KEYS[e.code];
+  if (!a || (tab !== 'drive' && tab !== 'cams') || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName)) return;
+  e.preventDefault();                                   // arrows must not scroll the page
+  keySlow = e.shiftKey;
+  if (held.has(a)) return;
+  held.add(a); keySend();
+  if (!keyTimer) keyTimer = setInterval(keySend, 100);
+});
+addEventListener('keyup', e => {
+  const a = KEYS[e.code];
+  if (!a) return;
+  held.delete(a); keySlow = e.shiftKey;
+  if (!held.size) keyStop(); else keySend();
+});
+addEventListener('blur', keyStop);                    // the window lost focus: let go of everything
+document.addEventListener('visibilitychange', () => { if (document.hidden) keyStop(); });
 
 // ── Point cloud: base_link x forward, y left, z up ───────────────────
 const cam = {yaw: 0, pitch: 0.45, dist: 3.2, target: [1.0, 0, 0.3]};

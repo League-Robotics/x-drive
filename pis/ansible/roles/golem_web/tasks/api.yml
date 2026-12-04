@@ -23,6 +23,20 @@
     - navigator.py
   notify: Restart golem-sensor-api
 
+- name: Ceiling tags and the up camera's mount, for finding itself (pis/slam/ceiling_tags.json)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../slam/ceiling_tags.json"
+    dest: "{{ golem_web_dir }}/ceiling_tags.json"
+    mode: "0644"
+  notify: Restart golem-sensor-api
+
+- name: Eric's shop box model, for the navigator's tour (pis/slam/shop_model/model.json)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../slam/shop_model/model.json"
+    dest: "{{ golem_web_dir }}/shop_model.json"
+    mode: "0644"
+  notify: Restart golem-sensor-api
+
 - name: Where the count grids are kept (they build up across sessions)
   ansible.builtin.file:
     path: /var/lib/golem_grid

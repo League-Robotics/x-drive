@@ -184,19 +184,138 @@ class Localizer:
         c, s = math.cos(rot), math.sin(rot)
         self.O = (shop_pose[0] - (c * odom[0] - s * odom[1]), shop_pose[1] - (s * odom[0] + c * odom[1]), rot)
 
-    def find(self, pts_base, odom):
-        """Fit one scan (Nx2, base_link) to the whole grid. True if it found a clear best place."""
-        fit = match_anchor(self.grid, pts_base[np.hypot(pts_base[:, 0], pts_base[:, 1]) < 7.0])
-        self.info = dict(fit or {}, how='whole grid', fit_score=(fit or {}).get('score'))
+    # ── finding itself with no help (Eric, 2026-12-03: no reasoning by hand) ──
+    # While lost, every scan goes into a local map kept by odometry (remember()), so the fit to
+    # the whole grid is of everything seen lately, not one scan; and each ceiling tag the up
+    # camera sees puts the robot on a known circle round the tag's place, one point of it per
+    # heading, of which the lidar picks the heading that fits (ceiling_fix()).
+    def remember(self, pts_base, odom):
+        # Only the last KEEP_M m of travel: odometry bends a longer walk (2026-12-03: a 3 m walk's
+        # map fitted 0.4 m and 3 degrees off, where one scan at the end fitted right).
+        KEEP_M = 1.5
+        sub = getattr(self, 'sub', None)
+        if sub is None:
+            sub = self.sub = {'scans': [], 'at': None, 'gone': 0.0, 'pts': np.zeros((0, 2), np.float32)}
+        if sub['at'] is not None:                        # a new scan only after moving or turning a little
+            ax, ay, ath = sub['at']
+            step = math.hypot(odom[0] - ax, odom[1] - ay)
+            if step < 0.10 and abs(wrap(odom[2] - ath)) < math.radians(8):
+                return
+            sub['gone'] += step
+        sub['at'] = odom
+        p = pts_base[np.hypot(pts_base[:, 0], pts_base[:, 1]) < 6.0]
+        c, s = math.cos(odom[2]), math.sin(odom[2])
+        q = np.c_[c * p[:, 0] - s * p[:, 1] + odom[0], s * p[:, 0] + c * p[:, 1] + odom[1]].astype(np.float32)
+        sub['scans'] = [(g, a) for g, a in sub['scans'] if sub['gone'] - g <= KEEP_M] + [(sub['gone'], q)]
+        allp = np.concatenate([a for _, a in sub['scans']])
+        _, keep = np.unique(np.floor(allp / 0.03).astype(np.int32), axis=0, return_index=True)   # one point per 3 cm cell
+        sub['pts'] = allp[np.sort(keep)]
+
+    def forget(self):
+        self.sub = None
+
+    def local_map(self, odom):
+        """The remembered points in base_link at odometry pose odom (Nx2), or None."""
+        sub = getattr(self, 'sub', None)
+        if sub is None or not len(sub['pts']):
+            return None
+        d = sub['pts'] - np.array(odom[:2], np.float32)
+        c, s = math.cos(odom[2]), math.sin(odom[2])
+        return np.c_[c * d[:, 0] + s * d[:, 1], -s * d[:, 0] + c * d[:, 1]]
+
+    def fit_at(self, pts, pose):
+        """How well points (base_link) lie on the grid with the robot at pose: the mean of the field."""
+        f, (h, w) = self.field, self.field.shape
+        c, s = math.cos(pose[2]), math.sin(pose[2])
+        ix = np.floor((c * pts[:, 0] - s * pts[:, 1] + pose[0] - X0) / 0.02).astype(int)
+        iy = np.floor((s * pts[:, 0] + c * pts[:, 1] + pose[1] - Y0) / 0.02).astype(int)
+        ok = (ix >= 0) & (ix < w) & (iy >= 0) & (iy < h)
+        return float(np.where(ok, f[np.clip(iy, 0, h - 1), np.clip(ix, 0, w - 1)], -0.5).mean()) if len(pts) else -1.0
+
+    def best_near(self, pts, pose, shift=0.12, turn=3.0):
+        """The best pose within shift m and turn degrees of pose, and its fit."""
+        best = (self.fit_at(pts, pose), pose)
+        for dth in np.radians(np.arange(-turn, turn + 0.01, 1.0)):
+            for dx in np.arange(-shift, shift + 0.001, 0.04):
+                for dy in np.arange(-shift, shift + 0.001, 0.04):
+                    q = (pose[0] + dx, pose[1] + dy, pose[2] + dth)
+                    sc = self.fit_at(pts, q)
+                    if sc > best[0]:
+                        best = (sc, q)
+        return best
+
+    def ceiling_fix(self, sightings, pts):
+        """sightings: [(tag x, tag y, (u, v) in the robot frame: the tag's offset from base_link
+        on the ceiling)]. Every heading puts the robot at one place; the lidar points (base_link)
+        pick the heading. Returns (score, pose, runner_up) or None."""
+        if not sightings or pts is None or len(pts) < 60:
+            return None
+        pts = pts[::max(1, len(pts) // 600)]
+        res = []
+        for thd in range(0, 360, 2):
+            th = math.radians(thd)
+            c, s = math.cos(th), math.sin(th)
+            xs = [(tx - (c * u - s * v), ty - (s * u + c * v)) for tx, ty, (u, v) in sightings]
+            x, y = np.mean(xs, axis=0)
+            spread = max(math.hypot(a - x, b - y) for a, b in xs)
+            if spread > 0.35:                         # two tags that disagree at this heading
+                continue
+            res.append((self.fit_at(pts, (x, y, th)), (float(x), float(y), th)))
+        if not res:
+            return None
+        res.sort(key=lambda r: -r[0])
+        sc, pose = res[0]
+        other = max((r[0] for r in res if abs(wrap(r[1][2] - pose[2])) > math.radians(20)), default=-1.0)
+        sc, pose = self.best_near(pts, pose, 0.20, 4.0)
+        return sc, pose, other
+
+    def try_ceiling(self, sightings, pts, odom):
+        r = self.ceiling_fix(sightings, pts)
+        if r is None:
+            return False
+        sc, pose, other = r
+        self.info = {'how': 'ceiling tag + lidar', 'score': round(sc, 3), 'runner_up': round(other, 3), 'tags': len(sightings)}
+        if sc < 0.5 or sc - other < 0.12:
+            return False
+        self._set_from(pose, odom)
+        self.low_since, self.hint = None, None
+        self.forget()
+        return True
+
+    def find(self, pts_base, odom, near=None):
+        """Fit the scan, with everything seen lately (local_map), to the whole grid. True if it
+        found a clear best place. near: the shop pose odometry gives now (going by odometry):
+        a fit far from it is taken only with no close rival at all (2026-12-03 a single-scan
+        fit of 2.2 put the robot 4.7 m from where it was)."""
+        near_pose = near
+        tries = [('one scan', pts_base[np.hypot(pts_base[:, 0], pts_base[:, 1]) < 7.0])]
+        sub = self.local_map(odom)
+        if sub is not None and len(sub) > 1.5 * len(pts_base):
+            sub = sub[np.hypot(sub[:, 0], sub[:, 1]) < 7.0]
+            tries.insert(0, ('local map, %d points' % len(sub), sub[::max(1, len(sub) // 3000)]))
+        hint = getattr(self, 'hint', None)
+        for what, pts in tries:
+            fit = match_anchor(self.grid, pts)
+            near = bool(fit and hint and math.hypot(fit['x'] - hint[0], fit['y'] - hint[1]) < 0.6)
+            ok = fit and fit['score'] >= (0.6 if near else 0.9) and (near or fit['runner_up'] <= 0.88 * fit['score'])
+            if ok or what == tries[-1][0]:
+                pts_base = pts
+                break
+        self.info = dict(fit or {}, how='whole grid (%s)' % what, fit_score=(fit or {}).get('score'))
         # Told roughly where it is (POST /api/nav/fit {x, y}): a fit that lands there is taken on
         # less evidence than one that has to stand on its own.
         hint = getattr(self, 'hint', None)
         near = bool(fit and hint and math.hypot(fit['x'] - hint[0], fit['y'] - hint[1]) < 0.6)
         if not fit or fit['score'] < (0.6 if near else 0.9) or (not near and fit['runner_up'] > 0.88 * fit['score']):
             return False
+        if near_pose is not None:
+            far = math.hypot(fit['x'] - near_pose[0], fit['y'] - near_pose[1]) > 1.5 or abs(wrap(fit['rot'] - near_pose[2])) > math.radians(30)
+            if far and fit['runner_up'] > 0.6 * fit['score']:
+                return False
         self.hint = None
         self._set_from((fit['x'], fit['y'], fit['rot']), odom)        # base_link's origin and heading in the shop
         self.low_since = None
+        self.forget()
         self.update(pts_base, odom, gain=1.0)
         return True
 
@@ -229,11 +348,101 @@ class Localizer:
         self.info = {'how': 'scan to grid', 'score': self.score, 'nudge_cm_deg': [round(best[2] * 2.0, 1), round(best[3] * 2.0, 1), round(math.degrees(best[1]), 1)]}
 
     def lost(self, now):
-        # hold: outside the shop there is little of the saved grid to fit to; carry on by odometry
-        # from the last good fit instead of declaring itself lost (POST /api/nav/fit {hold: true}).
-        if getattr(self, 'hold', False) and self.O is not None:
-            return False
-        return self.O is None or (self.low_since is not None and now - self.low_since > 3.0)
+        """No place in the shop at all. A poor fit does not make it lost: it drives on by
+        odometry from the last good fit (unsure()) and keeps trying to fit again (Eric,
+        2026-12-03: "you can totally drive blind"; it used to drop the pose after 3 s of poor
+        fit, and then refused to drive or turn, outside and wherever the grid was thin)."""
+        return self.O is None
+
+    def unsure(self, now):
+        """Going by odometry: the scans have not fitted the grid for 3 s."""
+        return self.O is not None and self.low_since is not None and now - self.low_since > 3.0
+
+
+# ── walking the aisles with no map, to find itself ─────────────────────────────
+class AisleWalker:
+    """Drive down the middle of whatever aisle the robot is in, by the live lidar alone (no map,
+    no pose in the shop), while the Localizer gathers what it sees and keeps trying to fit it.
+    Holds a way to go in the odometry frame, keeps it while there is room ahead, centres itself
+    between what is on either side, and at the end of an aisle takes the clearest way that is not
+    back. Stops every STOP_EVERY m for a moment (a still robot for the ceiling camera and the
+    whole-grid fit), and gives up after MAX_M m or MAX_S s."""
+    V, HALF, AHEAD_MIN = 0.15, 0.30, 0.70        # m/s; half the width kept clear; room wanted ahead
+    STOP_EVERY, PAUSE, MAX_M, MAX_S = 0.8, 2.0, 10.0, 150.0
+
+    def __init__(self):
+        self.on = False
+        self.note = ''
+
+    def start(self, now):
+        self.on, self.t0, self.dir, self.last, self.gone, self.leg, self.pause_until = True, now, None, None, 0.0, 0.0, now + 1.5
+        self.note = 'looking round before moving'
+
+    def stop(self, why):
+        self.on, self.note = False, why
+
+    def clear_run(self, pts, ang):
+        """How far the robot can go along base-frame direction ang before something within HALF of its line."""
+        c, s = math.cos(ang), math.sin(ang)
+        along, side = c * pts[:, 0] + s * pts[:, 1], -s * pts[:, 0] + c * pts[:, 1]
+        hit = (along > 0.05) & (np.abs(side) < self.HALF)
+        return float(along[hit].min()) if hit.any() else 6.0
+
+    def cmd(self, now, pts, odom):
+        """pts: lidar points in base_link (Nx2); odom: (x, y, yaw). The body velocity, or None when done."""
+        if not self.on:
+            return None
+        if self.last is not None:
+            step = math.hypot(odom[0] - self.last[0], odom[1] - self.last[1])
+            self.gone += step; self.leg += step
+        self.last = odom
+        if self.gone > self.MAX_M or now - self.t0 > self.MAX_S:
+            self.stop('walked %.1f m without finding myself: gave up' % self.gone)
+            return (0.0, 0.0, 0.0)
+        if now < self.pause_until:
+            return (0.0, 0.0, 0.0)
+        if self.leg > self.STOP_EVERY:
+            self.leg, self.pause_until = 0.0, now + self.PAUSE
+            self.note = 'stopped a moment to look (%.1f m walked)' % self.gone
+            return (0.0, 0.0, 0.0)
+        pts = pts[np.hypot(pts[:, 0], pts[:, 1]) < 5.0]
+        if len(pts) < 30:
+            return (0.0, 0.0, 0.0)
+        cands = np.radians(np.arange(-180, 180, 10))
+        runs = np.array([self.clear_run(pts, a) for a in cands])
+        if self.dir is None:                          # the start: the longest clear way
+            k = int(np.argmax(runs))
+            self.dir = wrap(odom[2] + cands[k])
+        rel = wrap(self.dir - odom[2])
+        if self.clear_run(pts, rel) < self.AHEAD_MIN:
+            # End of the aisle: the clearest way that is not back where it came from.
+            back = np.abs(np.vectorize(wrap)(cands - wrap(rel + math.pi))) < math.radians(60)
+            score = np.where(back, runs * 0.3, runs)
+            k = int(np.argmax(score))
+            if runs[k] < self.AHEAD_MIN:
+                self.note = 'boxed in: turning to look'
+                return (0.0, 0.0, 0.5)
+            self.dir = wrap(odom[2] + cands[k]); rel = cands[k]
+        # Line up with the aisle: the way with the most room within 30 degrees of the way held.
+        near = np.abs(np.vectorize(wrap)(cands - rel)) <= math.radians(30)
+        k = int(np.argmax(np.where(near, runs, -1)))
+        if runs[k] > self.clear_run(pts, rel) + 0.5:
+            self.dir = wrap(odom[2] + cands[k]); rel = cands[k]
+        # Centre between the two sides, measured across the way held, a little ahead and behind.
+        c, s = math.cos(rel), math.sin(rel)
+        along, side = c * pts[:, 0] + s * pts[:, 1], -s * pts[:, 0] + c * pts[:, 1]
+        band = (along > -0.3) & (along < 0.8)
+        left = side[band & (side > 0)].min() if (band & (side > 0)).any() else 1.5
+        right = -side[band & (side < 0)].max() if (band & (side < 0)).any() else 1.5
+        lat = float(np.clip(0.8 * (min(left, 1.5) - min(right, 1.5)) / 2, -0.08, 0.08))
+        run = self.clear_run(pts, rel)
+        v = self.V * min(1.0, max(0.4, (run - 0.4) / 0.8))
+        wz = float(np.clip(1.5 * rel, -0.6, 0.6))            # face the way it goes: the depth camera looks ahead
+        vx, vy = v * c - lat * s, v * s + lat * c
+        if abs(rel) > math.radians(35):                       # turn to it first
+            vx, vy = 0.0, 0.0
+        self.note = 'walking the aisle: %.1f m walked, %.1f m clear ahead' % (self.gone, run)
+        return (float(vx), float(vy), wz)
 
 
 # ── the navigator ────────────────────────────────────────────────────────────
@@ -272,7 +481,7 @@ class Navigator:
         self.spin_dir, self.spin_why = 1.0, ''     # +1 left (anticlockwise); what the turn is for
         self.floor_file = os.path.join(os.path.dirname(allowed_file), 'floor.npz')
         self.floor_key, self.floor_head, self.floor_warp, self.floor_align = None, None, None, 9e9
-        self.use_floor = True
+        self.use_floor = False        # the floor survey (topography) is not used: drive straight instead (Eric, 2026-12-03)
         self.end_th = None
         self.flyby = False
         self.trac = None              # (x, y, heading) where the drive node last turned for grip
@@ -284,6 +493,11 @@ class Navigator:
         self.k_room, self.bend_min, self.bend_span = 2.5, 0.5, 2.5
         self.limit = ''
         self.drive4 = True            # face the way it moves, so all four wheels drive
+        # Face forward: the front (the 3D camera) along the way it travels, always, unless told to
+        # strafe. No turning to suit the floor survey, no slip bias, no keeping a grip turn of the
+        # drive node's (Eric, 2026-12-03: "you go just any old which way"; driving along its own x
+        # axis all four wheels push). The floor still slows it on rough patches.
+        self.face_forward = True
         self.depth_last = np.zeros((NY, NX), np.float64)       # when each cell last had depth points
         self.block_log = os.path.join(os.path.dirname(allowed_file), 'blocked.jsonl')
         self.block_logged = 0.0
@@ -531,24 +745,42 @@ class Navigator:
         self.seg = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
         self.at = 0
 
-    def tour_points(self, spacing=0.9):
-        """Places spread along the middle of every aisle of the static map, in visiting order.
-        Only floor the lidar has seen through (never-seen cells, such as the alley, count as solid),
-        only the part the robot can drive to from where it is, and visited in order of driving
-        distance, not straight-line distance, so the next stop never lies beyond a wall."""
+    def shop_area(self):
+        """Cells not in one of Eric's boxes or the garage's walls (shop_model.json, beside this file:
+        pis/slam/shop_model/model.json), or None when there is no such file. Outside the garage
+        (the work patio) counts: the tour goes there too, round the walls (Eric, 2026-12-03)."""
+        fn = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shop_model.json')
+        try:
+            m = __import__('json').load(open(fn))
+        except (OSError, ValueError):
+            return None
+        cell = lambda pts: np.array([[(x - X0) / RES, (y - Y0) / RES] for x, y in pts]).round().astype(np.int32)
+        area = np.ones((NY, NX), np.uint8)
+        for b in m['boxes']:
+            cv2.fillPoly(area, [cell(b['corners'])], 0)
+        return area.astype(bool)
+
+    def tour(self, spacing=0.9):
+        """The tour, kept until the map changes: {'stops': [(x, y)...], 'legs': [[(x, y)...]...]}.
+        Stops spread along the middle of every aisle (garage and work patio: outside Eric's boxes and
+        the walls, on floor the lidar has seen through and inside the allowed area). They are visited in
+        the order of a walk down the aisles: the shortest tree joining them by driving distance,
+        walked depth first, so each stop is a short drive from the one before. Leg k is the drive
+        from stop k to stop k+1 (the last one back to the first), going round what is in the way."""
+        key = (self.static_key, spacing)
+        if getattr(self, '_tour', (None,))[0] == key:
+            return self._tour[1]
         seen = self.grid.lidar_pass.reshape(NY, F, NX, F).sum(axis=(1, 3)) > 0
         obst = self.static | ~self.allowed | ~seen
+        area = self.shop_area()
+        if area is not None:
+            obst |= ~area
         d = cv2.distanceTransform((~obst).astype(np.uint8), cv2.DIST_L2, 5) * RES
         room = d >= R_PLAN
-        cur = (self.pose[0], self.pose[1]) if self.pose else (0.0, 0.0)
-        # The aisles the robot can reach: start from the roomy cell nearest it.
-        rr, cc = np.nonzero(room)
-        if not len(rr):
-            return []
-        r0, c0 = to_cell(*cur)
-        k = np.argmin((rr - r0) ** 2 + (cc - c0) ** 2)
-        _, lab = cv2.connectedComponents(room.astype(np.uint8), connectivity=8)
-        reach = lab == lab[rr[k], cc[k]]
+        n, lab = cv2.connectedComponents(room.astype(np.uint8), connectivity=8)
+        if n < 2:
+            return {'stops': [], 'legs': []}
+        reach = lab == 1 + int(np.argmax(np.bincount(lab[room])[1:]))          # the biggest connected floor
         ridge = reach & (d >= R_PLAN + 0.03) & (d >= cv2.dilate(d, np.ones((5, 5), np.uint8)) - 1e-6)
         rr, cc = np.nonzero(ridge)
         pts = []
@@ -556,12 +788,64 @@ class Navigator:
             x, y = to_xy(rr[k], cc[k])
             if all(math.hypot(x - q[0], y - q[1]) >= spacing for q in pts):
                 pts.append((round(x, 2), round(y, 2)))
-        order = []
-        while pts:
-            far = self._drive_dist(reach, cur)
-            nxt = min(pts, key=lambda q: far[to_cell(*q)])
-            pts.remove(nxt); order.append(nxt); cur = nxt
-        return order
+        if not pts:
+            return {'stops': [], 'legs': []}
+        fields = [self._drive_dist(reach, p) for p in pts]
+        D = np.array([[f[to_cell(*q)] for q in pts] for f in fields])
+        D = np.minimum(D, D.T)
+        # Prim's tree from the stop nearest the garage's middle... any start does: it is a loop.
+        nn = len(pts)
+        start = int(np.argmin([math.hypot(x + 0.7, y + 0.2) for x, y in pts]))
+        inn, par, best = {start}, {}, D[start].copy()
+        frm = np.full(nn, start)
+        kids = {i: [] for i in range(nn)}
+        while len(inn) < nn:
+            cand = [i for i in range(nn) if i not in inn and np.isfinite(best[i])]
+            if not cand:
+                break
+            j = min(cand, key=lambda i: best[i])
+            inn.add(j); kids[int(frm[j])].append(j)
+            for i in range(nn):
+                if i not in inn and D[j, i] < best[i]:
+                    best[i], frm[i] = D[j, i], j
+        depth = {}
+        def deep(i):
+            depth[i] = 1 + max((deep(k) for k in kids[i]), default=0)
+            return depth[i]
+        deep(start)
+        order, stack = [], [start]
+        while stack:                     # depth first; the deepest branch last, so the walk ends far out
+            i = stack.pop(); order.append(i)
+            stack.extend(sorted(kids[i], key=lambda k: -depth[k]))
+        stops = [pts[i] for i in order]
+        legs = []
+        for a_, b_ in zip(order, order[1:] + order[:1]):
+            legs.append(self._walk_back(fields[a_], pts[b_]))
+        out = {'stops': stops, 'legs': legs}
+        self._tour = (key, out)
+        return out
+
+    def tour_points(self, spacing=0.9):
+        return self.tour(spacing)['stops']
+
+    @staticmethod
+    def _walk_back(dist, end):
+        """The shortest drive to end, down the distance field from its start, as a few points."""
+        r, c = to_cell(*end)
+        if not np.isfinite(dist[r, c]):
+            return []
+        cells, h, w = [(r, c)], dist.shape[0], dist.shape[1]
+        while dist[r, c] > 0:
+            nb = [(dist[r + dr, c + dc], r + dr, c + dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1)
+                  if (dr or dc) and 0 <= r + dr < h and 0 <= c + dc < w]
+            v, r2, c2 = min(nb)
+            if v >= dist[r, c]:
+                break
+            r, c = r2, c2; cells.append((r, c))
+        xy = np.array([to_xy(r, c) for r, c in cells[::-1]], np.float32)
+        if len(xy) > 2:
+            xy = cv2.approxPolyDP(xy.reshape(-1, 1, 2), 0.04, False).reshape(-1, 2)
+        return [[round(float(x), 2), round(float(y), 2)] for x, y in xy]
 
     @staticmethod
     def _drive_dist(free, start):
@@ -635,9 +919,28 @@ class Navigator:
             self.goal, self.path, self.state, self.note = None, None, 'arrived' if how == 'reached' else 'failed', how
 
     # ── one tick ────────────────────────────────────────────
+    # The slowest commands that still turn the wheels. Below these the robot does not move, the
+    # drive node calls it stuck and stops for 2 s, and driving 'just does not work' (Eric,
+    # 2026-12-03; the slow crawl at the end of a goto or turn, worst on the patio concrete).
+    V_FLOOR, W_FLOOR = 0.10, 0.40
+
     def tick(self, now, pose, lidar_xy, depth_xy, drive, dt, lidar_origin=None, cam=None):
         """pose: (x, y, yaw) in the shop frame or None. Returns the body velocity to send
-        (vx forward, vy left, wz), or None when there is nothing to send."""
+        (vx forward, vy left, wz), or None when there is nothing to send. Never slower than
+        the floor that turns the wheels, unless stopping."""
+        cmd = self._tick(now, pose, lidar_xy, depth_xy, drive, dt, lidar_origin, cam)
+        if cmd is None:
+            return None
+        vx, vy, wz = cmd
+        v = math.hypot(vx, vy)
+        if v < 0.05:                                          # turning on the spot (a small hold-in-place is kept)
+            if 1e-3 < abs(wz) < self.W_FLOOR:
+                wz = math.copysign(self.W_FLOOR, wz)
+        elif v < self.V_FLOOR:
+            vx, vy = vx * self.V_FLOOR / v, vy * self.V_FLOOR / v
+        return (vx, vy, wz)
+
+    def _tick(self, now, pose, lidar_xy, depth_xy, drive, dt, lidar_origin=None, cam=None):
         with self.lock:
             self.pose = pose
             self.see(now, lidar_xy, depth_xy, lidar_origin, cam)
@@ -671,7 +974,7 @@ class Navigator:
                 # A floor survey's full turn at a stop, held on the spot.
                 self.spin_left -= abs(wrap(th - self.spin_th))
                 self.spin_th = th
-                if self.spin_left <= 0.0:
+                if self.spin_left <= math.radians(4.0):           # near enough: no creeping onto it
                     self.spin_at = None
                     self._next_goal('reached')
                     return (0.0, 0.0, 0.0)
@@ -828,17 +1131,19 @@ class Navigator:
                     snap = wrap(4.0 * (head - want_th)) / 4.0       # to the nearest quarter turn of the good heading
                     if self.drive4:
                         snap = max(-FLOOR_SNAP, min(FLOOR_SNAP, snap))   # but never far from the way it is going
+                    if self.face_forward:
+                        snap = 0.0
                     want_th = want_th + snap
                     self.aligned = (want_th, warp)
                     lim['rough'] = self.v_rough
-            if now < self.bias_until:
+            if now < self.bias_until and not self.face_forward:
                 want_th += self.bias              # getting off a patch with no grip: travel turned to one side
             # The drive node has turned the robot to where its wheels grip (control.TractionSeeker):
             # keep that heading for the next 40 cm instead of turning straight back.
             tr = drive.get('traction') or {}
             if tr.get('active') or tr.get('holding'):
                 self.trac = (x, y, th)
-            if self.trac and math.hypot(x - self.trac[0], y - self.trac[1]) < 0.4:
+            if self.trac and math.hypot(x - self.trac[0], y - self.trac[1]) < 0.4 and not self.face_forward:
                 want_th = self.trac[2]
             else:
                 self.trac = None
@@ -891,8 +1196,30 @@ class Navigator:
             if self.aligned:
                 self.note = 'uneven floor (wheels ran %.0f counts/s light here): squared up to it at %+.0f degrees' % (self.aligned[1], math.degrees(wrap(self.aligned[0])))
             if now < self.bias_until:
-                self.note = 'no grip here: travelling turned %+.0f degrees (try %d)' % (math.degrees(self.bias), self.tries)
+                self.note = ('no grip here (try %d)' % self.tries) if self.face_forward else \
+                    'no grip here: travelling turned %+.0f degrees (try %d)' % (math.degrees(self.bias), self.tries)
             self.cmd = (c * vx + s * vy, -s * vx + c * vy, wz)
+            if self.face_forward and self.path is not None and math.hypot(gx - x, gy - y) > 0.35 and self.v > 0.0:
+                # Drive like a car: front aimed at a point 0.6 m on along the path, forward only, steer
+                # by turning (Eric, 2026-12-03). The cross-track pull above strafed it back to the line,
+                # so it travelled at up to 45 degrees to its front on two wheels ([20, -744, 759, -4]).
+                # (Look-ahead 0.6 m and gain 1.2: 0.4 m and 2.0 weaved +-25 degrees on the warped west
+                # aisle. The last 35 cm keep the heading and slide onto the stop: aiming at a point
+                # that close spun it round the stop, 2026-12-03.)
+                ka = min(len(self.path) - 1, int(np.searchsorted(self.seg, self.seg[self.at] + 0.60)))
+                lx, ly = self.path[ka]
+                ang = wrap(math.atan2(ly - y, lx - x) - th)
+                wz = max(-W_MAX, min(W_MAX, 1.2 * ang))
+                fwd = self.v * max(0.0, math.cos(ang)) if abs(ang) < math.radians(50) else 0.0   # turn first
+                self.cmd = (fwd, 0.0, wz)
+            elif self.face_forward and self.v > 0.0:
+                # The last 35 cm: on forward (steering gently, never turning on the spot) while the stop
+                # is within 60 degrees of ahead; slide onto it only when it is off to the side (sliding
+                # all the way stalled on two wheels, 2026-12-03).
+                ang = wrap(math.atan2(gy - y, gx - x) - th)
+                if abs(ang) < math.radians(60):
+                    d = math.hypot(gx - x, gy - y)
+                    self.cmd = (min(self.v, 1.5 * d) * math.cos(ang), 0.0, max(-0.5, min(0.5, 1.0 * ang)))
             return self.cmd
 
     # ── for the page ────────────────────────────────────────
@@ -912,5 +1239,6 @@ class Navigator:
                     'floor': {'have': self.floor_head is not None, 'use': self.use_floor,
                               'align_at': None if self.floor_head is None else self.floor_align,
                               'here': None if self.pose is None else self.floor_at(self.pose[0], self.pose[1]),
-                              'aligned': self.aligned, 'v_rough': self.v_rough, 'drive4': self.drive4}, 'v_max': self.v_max,
+                              'aligned': self.aligned, 'v_rough': self.v_rough, 'drive4': self.drive4,
+                              'face_forward': self.face_forward}, 'v_max': self.v_max,
                     'extent': [X0, X1, Y0, Y1], 'robot_r': ROBOT_R}
