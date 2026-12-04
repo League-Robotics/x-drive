@@ -13,7 +13,7 @@ flash wrapper. The two repos must sit side by side under `proj/`.
 |---|---|---|---|---|
 | `heimdall` | Pi 4 | Camera (IMX296 global shutter, CSI) | 192.168.4.155 | 10.77.0.155 |
 | `thor` | Pi 4 | Motion control (REV Hub), navigation | 192.168.4.156 | 10.77.0.156 |
-| `vidar` | Pi 5, 8 GB | Lidar (RPLIDAR C1), 3D camera (Orbbec Gemini 2), both USB | 192.168.4.144 | 10.77.0.144 |
+| `vidar` | Pi 5, 8 GB | Lidar (RPLIDAR C1), 3D camera (Orbbec Gemini 2, USB 3), both USB | 192.168.4.144 | 10.77.0.144 |
 | `tyr` (held) | | Third Pi, if added | 192.168.4.157 | 10.77.0.157 |
 
 Ubuntu 24.04, ROS 2 Kilted, `ROS_DOMAIN_ID` 42 (the garage fleet's domain).
@@ -537,8 +537,9 @@ heimdall's web_video_server shows any image topic on the ROS domain:
   few cm with these, with a few degrees of rotation left over.
 - The 3d-camera project's web app (Fusion view, `http://192.168.4.144:8000/`)
   opens the lidar and the camera itself, so it cannot run next to these ROS
-  drivers on the same devices. To switch to it on vidar (it needs the same
-  USB 2 allowances as the ROS driver, or depth never arrives):
+  drivers on the same devices. To switch to it on vidar (the allowances below
+  were for the camera's old USB 2 link, where depth never arrived without them;
+  not yet tried without them on USB 3):
 
   ```bash
   sudo systemctl stop xdrive-slam rplidar orbbec-camera
@@ -558,6 +559,72 @@ heimdall's web_video_server shows any image topic on the ROS domain:
 
 ## Change log
 
+- 2026-12-03 (night): **photo-textured shop model.** `tools/cabinet_photos.py` plans one standpoint
+  per cabinet face (open floor, line of sight, up to 65 deg off square; faces over 1.8 m split into
+  panels), drives there, shoots the 3D camera's colour frame, and warps each face out of its own photo
+  (pose + lens model; no stitching across cabinets, Eric). 24 of 37 inside faces textured
+  (`scratch/cab1203`); the rest face gaps narrower than the robot. `tools/shop_model.py --viewer --tex DIR`
+  puts them on the boxes in `viewer/shop.html` (design/viewer template: item `tex` quads, links
+  `#face=<id>` and `#cam=x,y,z,tx,ty,tz`). Box tops are not seen from 10 cm up.
+- 2026-12-03 (night): **floor and ceiling cameras back** (Eric plugged them in again; the
+  ceiling camera may have moved: check its fit). `golem-tags`, `golem-ceiling` and the page panels restored.
+- 2026-12-03 (late evening): **the Arducam is out too** (Eric: the 3D camera's colour picture is
+  better). `golem-up` retired; heimdall runs no cameras now; photos come from the 3D camera
+  (`/api/frame/color.jpg`). tag_camera.py keeps its new `--focus`, `--fps`, `--jpeg-every` options.
+- 2026-12-03 (evening): **one upward camera replaces the floor and ceiling cameras** (Eric
+  unplugged both). Arducam 12MP (USB 0c45:0280) on heimdall, looking up and forward, lens focused
+  by hand (no focus control over USB). Service `golem-up` (tag_camera.py, 1280x720 MJPEG at 30 fps, about 16 frames a
+  second through the reader; 4032x3040 ran 2 and 1920x1080 5, too slow to focus by; no tag
+  search, `--focus`), served at `http://golem.home/up/` (frame.jpg 1280 wide, full.jpg every 2 s,
+  focus.jpg = the middle at 1:1, tags.json `sharpness`); on the page's Cameras tab
+  (`http://golem.home/#cams`; tabs open from the URL now). `golem-tags` and `golem-ceiling` are
+  retired (role var `golem_web_tag_cameras_retired`), so `/tags/` and `/ceiling/` are gone: the
+  floor-cross and ceiling-tag tools have no camera. The camera's USB link is flaky at stream
+  start (VIDIOC_STREAMON: Protocol error, about half the tries; heimdall has logged
+  under-voltage since boot, throttled=0x50000); once streaming it holds.
+- 2026-12-03: vidar's depth camera is on **USB 3** (5000 Mb/s, driver log
+  "usb connect type: USB3.0"), since Eric changed the cable adapter on
+  2026-12-02. It runs colour 1280x720@30 MJPG and depth at 30 fps, infrared
+  still off (host_vars/vidar.yml). The USB 2 notes in older entries below are
+  history. Also on 2026-12-03: vidar's card was checked on the Mac (read-only
+  e2fsck: only orphan-inode and free-count leftovers from a power cut;
+  badblocks: 0 bad blocks over the whole 128 GB). The lidar and camera were
+  unplugged while the card was out and came back when replugged.
+  Then out to **tag 4** in daylight: `slam_anchor.py 1.0 0.0 1.9 0.0` (12 pairs, 2.3 cm rms),
+  navigator goto (3.1, 0) -> (3.2, 3) -> (3.2, 6) -> (3.1, 8.6) at 0.3 m/s, following SLAM
+  outside; a few no-grip recoveries near y = 6 and at the goal, no stalls. From SLAM's
+  (3.00, 8.62) facing 109 degrees, `wall_tags.py` saw tag 4 at 1.18 m, 0.57 m up, putting it at
+  shop (2.38, 9.75) against the tape's (2.50, 10.64): SLAM's pose was about 0.9 m short along
+  the patio (about 10 %), the same way as on 2026-12-02. Sightings in
+  `pis/scratch/explore/tag4_20261203.jsonl`.
+- 2026-12-03 (afternoon, Claude alone): **lessons, crosses, site map.**
+  - `pis/LESSONS.md`: a playbook distilled from all the archived sessions; read it before a run.
+  - Eric replaced the yard dots with spray-painted **white crosses**. The floor reader on
+    heimdall (`golem_web/tag_camera.py`) no longer runs the dot finder: it runs
+    `floor_lines.find_crosses` (two painted bars at right angles, found from the paint's profile
+    across each direction on the floor) and reports `crosses` in `tags.json`. Mac side:
+    `tools/cross_find.py`; walkers and loggers `tools/line_walk.py`, `tools/cross_log.py`.
+  - sensor_api (vidar): outside, the navigator follows SLAM through the anchor whatever the
+    lidar fit score (it had required under 0.45 and drifted 0.45 m); `/api/nav/fit` with
+    `x, y, rot` sets the pose directly.
+  - Out to the patio again, all three crosses found and logged, tags 3, 4, 15, 18 posed; back in
+    through the yard door with the guard off for one burst (restored). `tools/site_map.py` fits
+    the yard SLAM map to the taped marks (SLAM 7.7 % short, residuals 7 to 14 cm) and draws shop
+    and yard together with every tag and mark: `pis/slam/site_map.png`. Results in
+    `slam/datums.md`.
+  - Indoor tours with full turns: tags 6 and 7 posed (18 cm and 12 cm off the tape). The garage
+    lights were off for most of the first tour (the forward camera coped, the ceiling camera saw
+    nothing); with them on, a second tour for the ceiling tags.
+  - Ceiling tags re-surveyed with the logs of 12-02 and 12-03 together: all seven (8 to 14) in
+    `slam/ceiling_tags.json`, 9 cm rms; tags 8, 11, 14 for the first time.
+  - Second yard pass (fresh SLAM, re-anchored 2.7 cm rms): crosses found again within 13 to 35 cm
+    of the first pass; SLAM 12 % short this time, again mostly between crosses 1 and 2.
+  - Chalk line measured standing on it, both ways (`tools/chalk_fit.py`): y -0.771, 0.6 cm from
+    the tape. The floor reader read a stain as a cross indoors: crosses now need 70 % of the
+    paint in their two bars (deployed to heimdall; backup `floor_lines.py.bak1503`).
+  - To-scale copy for drawing in OmniGraffle: `slam/site_map_quarter_inch.png` (`site_map.py
+    --scale-in-per-ft 0.25`): 1/4 in = 1 ft, 100 px per foot, 400 dpi stored in the PNG, feet grid
+    from tag 2, the garage drawing's sizes dimensioned on it.
 - 2026-11-30 (afternoon, Claude with Eric): **wheel speed loop reworked, hub firmware updated.**
   - The hub's velocity PID winds up: a wheel held 2 s at 200 counts/s and let go came back at
     1000 to 1100 (5x) for 0.65 to 1.5 s, with 20,6,0 and with the hub's own 10,3,0. Charts and

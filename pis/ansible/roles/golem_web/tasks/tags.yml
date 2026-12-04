@@ -28,6 +28,20 @@
   loop: [floorcam_cal.json, ceilingcam_intrinsics.json]
   register: _tag_cal
 
+- name: Retired camera readers stopped and disabled
+  ansible.builtin.systemd:
+    name: "golem-{{ item }}.service"
+    state: stopped
+    enabled: false
+  loop: "{{ golem_web_tag_cameras_retired | default([]) }}"
+  failed_when: false
+
+- name: Retired camera reader units removed
+  ansible.builtin.file:
+    path: "/etc/systemd/system/golem-{{ item }}.service"
+    state: absent
+  loop: "{{ golem_web_tag_cameras_retired | default([]) }}"
+
 - name: One tag reader per camera
   ansible.builtin.template:
     src: golem-tags.service.j2

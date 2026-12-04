@@ -1,42 +1,66 @@
 {
- "camera_height_m": 0.46,
- "camera_yaw_deg": 272.5,
+ "camera_height_m": 0.52,
+ "camera_yaw_deg": 273.25,
  "mirrored": false,
- "scatter_m": 0.015,
+ "scatter_m": 0.088,
  "ceiling_m": 2.62,
  "tag_size_m": 0.155,
  "tags": {
+  "8": {
+   "x": -1.154,
+   "y": -1.92,
+   "n": 202,
+   "scatter_m": 0.154,
+   "west_m": -1.155,
+   "north_m": -3.654
+  },
   "9": {
-   "x": -3.113,
-   "y": 0.253,
-   "n": 7,
-   "scatter_m": 0.026,
-   "west_m": 1.018,
-   "north_m": -5.613
+   "x": -3.051,
+   "y": 0.248,
+   "n": 34,
+   "scatter_m": 0.095,
+   "west_m": 1.013,
+   "north_m": -5.551
   },
   "10": {
-   "x": -1.065,
-   "y": 1.528,
-   "n": 824,
-   "scatter_m": 0.014,
-   "west_m": 2.293,
-   "north_m": -3.565
+   "x": -1.054,
+   "y": 1.452,
+   "n": 1009,
+   "scatter_m": 0.086,
+   "west_m": 2.217,
+   "north_m": -3.554
+  },
+  "11": {
+   "x": 2.233,
+   "y": 0.087,
+   "n": 133,
+   "scatter_m": 0.051,
+   "west_m": 0.852,
+   "north_m": -0.267
   },
   "12": {
-   "x": 0.319,
-   "y": -0.189,
-   "n": 876,
-   "scatter_m": 0.013,
-   "west_m": 0.576,
-   "north_m": -2.181
+   "x": 0.302,
+   "y": -0.193,
+   "n": 1017,
+   "scatter_m": 0.085,
+   "west_m": 0.572,
+   "north_m": -2.198
   },
   "13": {
-   "x": -0.471,
-   "y": -0.473,
-   "n": 873,
-   "scatter_m": 0.016,
-   "west_m": 0.292,
-   "north_m": -2.971
+   "x": -0.458,
+   "y": -0.475,
+   "n": 1014,
+   "scatter_m": 0.081,
+   "west_m": 0.29,
+   "north_m": -2.958
+  },
+  "14": {
+   "x": 2.123,
+   "y": 1.449,
+   "n": 95,
+   "scatter_m": 0.014,
+   "west_m": 2.214,
+   "north_m": -0.377
   }
  },
  "site": "west_m, north_m: from the site origin (tag 2), using shop y -0.765 and x 2.5 for the zero lines"

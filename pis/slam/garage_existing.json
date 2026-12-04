@@ -1,0 +1,168 @@
+{
+ "source": "/Volumes/GalaProj/proj/CAD/garage: data/model/parameters.json (existing walls, openings) and src/structural-analysis-v6/cabinets.py (_ground_items, _bench_bounds, _laundry_bounds, _lathe_bounds, FIRST_FLOOR_CABINETS), dumped 2026-12-03",
+ "frame": "inches; X east, Y north; origin the outside south-west corner of the existing garage",
+ "confirmed_by_eric_2026_12_03": [
+  "WOOD",
+  "METAL",
+  "GF-C1",
+  "GF-C2",
+  "GF-C3",
+  "SAW",
+  "SIDE",
+  "LAUNDRY",
+  "B-S",
+  "WELD"
+ ],
+ "not_confirmed": [
+  "LATHE",
+  "HUSKY",
+  "D1",
+  "D1-T"
+ ],
+ "not_built": [
+  "CHEST",
+  "TORMACH",
+  "NW pop-out",
+  "new north wall"
+ ],
+ "W": 249.5,
+ "L": 266.0,
+ "T": {
+  "west": 7.5,
+  "east": 6,
+  "south": 6,
+  "north": 8
+ },
+ "openings": {
+  "south": [
+   [
+    42.0,
+    70.0,
+    48.0,
+    72.0
+   ],
+   [
+    111.5,
+    143.5,
+    0.0,
+    80.0
+   ]
+  ],
+  "north": [
+   [
+    56.25,
+    221.25,
+    0.0,
+    84.0
+   ]
+  ],
+  "west": [
+   [
+    73.0,
+    101.5,
+    48.0,
+    72.0
+   ],
+   [
+    153.25,
+    182.0,
+    48.0,
+    72.0
+   ]
+  ],
+  "east": []
+ },
+ "items": {
+  "HUSKY": [
+   7.5,
+   32.5,
+   36.0,
+   82.0
+  ],
+  "D1": [
+   7.5,
+   43.5,
+   152.0,
+   176.0
+  ],
+  "D1-T": [
+   19.5,
+   35.5,
+   139.0,
+   189.0
+  ],
+  "WOOD": [
+   67.5,
+   127.5,
+   78.0,
+   114.0
+  ],
+  "METAL": [
+   127.5,
+   175.5,
+   78.0,
+   114.0
+  ],
+  "SIDE": [
+   146.5,
+   172.5,
+   226.0,
+   258.0
+  ],
+  "SAW": [
+   143.5,
+   175.5,
+   149.0,
+   226.0
+  ],
+  "B-S": [
+   7.5,
+   109.5,
+   6,
+   36.0
+  ],
+  "LAUNDRY": [
+   149.5,
+   207.5,
+   6,
+   36.0
+  ],
+  "LATHE": [
+   7.5,
+   31.5,
+   82.0,
+   139.0
+  ],
+  "GF-C1": [
+   211.5,
+   241.5,
+   56.5,
+   104.5
+  ],
+  "GF-C2": [
+   211.5,
+   241.5,
+   105.5,
+   153.5
+  ],
+  "GF-C3": [
+   211.5,
+   241.5,
+   154.5,
+   202.5
+  ],
+  "WELD": [
+   54.0,
+   89.0,
+   155.6,
+   203.6
+  ]
+ },
+ "L_drawing": 249,
+ "north_wall_note": "2026-12-03: the CAD existing model has L = 249 (north wall inside face Y = 241). The lidar map puts the inside face at Y = 256-262 (peaks across the wall, median 260; taken as 258), and Eric's tape to tag 7 (18' 9\" south of the threshold, tag on the south bench front at Y = 36) puts the threshold at Y = 261. So L = 266 here (inside face 258), 17 in. more than the CAD. Not changed in the garage repo.",
+ "item_notes": {
+  "WELD": "welding table, 35 E-W x 48 N-S; placed from Eric's green box on the overlay, 2026-12-03",
+  "SIDE": "moved 7.5 in. south of the renovation layout so it ends on the existing north wall (Y = 258)",
+  "SAW": "moved with the side table"
+ }
+}

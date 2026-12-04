@@ -1,0 +1,263 @@
+{
+ "scale": "0.25 in = 1 ft",
+ "px_per_ft": 100,
+ "dpi": 400.0,
+ "size_px": [
+  5708,
+  4896
+ ],
+ "size_ft": [
+  57.08,
+  48.96
+ ],
+ "size_in_at_scale": [
+  14.27,
+  12.24
+ ],
+ "top_left_shop_m": [
+  -5.4,
+  -4.8
+ ],
+ "marks": [
+  {
+   "mark": "cross 1",
+   "kind": "cross",
+   "tape": [
+    2.667,
+    4.518
+   ],
+   "found": [
+    2.608,
+    4.608
+   ],
+   "how": "yard SLAM, similarity fit",
+   "off_m": 0.108,
+   "leave_one_out_m": 0.151
+  },
+  {
+   "mark": "cross 2",
+   "kind": "cross",
+   "tape": [
+    2.667,
+    6.906
+   ],
+   "found": [
+    2.609,
+    6.779
+   ],
+   "how": "yard SLAM, similarity fit",
+   "off_m": 0.14,
+   "leave_one_out_m": 0.175
+  },
+  {
+   "mark": "cross 3",
+   "kind": "cross",
+   "tape": [
+    2.667,
+    9.065
+   ],
+   "found": [
+    2.629,
+    8.983
+   ],
+   "how": "yard SLAM, similarity fit",
+   "off_m": 0.09,
+   "leave_one_out_m": 0.132
+  },
+  {
+   "mark": "tag 3",
+   "kind": "tag",
+   "tape": [
+    2.667,
+    2.029
+   ],
+   "found": [
+    2.741,
+    2.042
+   ],
+   "how": "yard SLAM, similarity fit",
+   "off_m": 0.075,
+   "leave_one_out_m": 0.211
+  },
+  {
+   "mark": "tag 4",
+   "kind": "tag",
+   "tape": [
+    2.667,
+    10.64
+   ],
+   "found": [
+    2.748,
+    10.746
+   ],
+   "how": "yard SLAM, similarity fit",
+   "off_m": 0.133,
+   "leave_one_out_m": 0.3
+  },
+  {
+   "mark": "tag 15",
+   "kind": "tag",
+   "tape": null,
+   "found": [
+    1.297,
+    5.46
+   ],
+   "how": "yard SLAM through the fit (not taped)"
+  },
+  {
+   "mark": "tag 18",
+   "kind": "tag",
+   "tape": null,
+   "found": [
+    4.038,
+    9.424
+   ],
+   "how": "yard SLAM through the fit (not taped)"
+  },
+  {
+   "mark": "tag 2",
+   "kind": "tag",
+   "tape": [
+    2.667,
+    -0.765
+   ],
+   "found": [
+    2.562,
+    -0.581
+   ],
+   "how": "forward camera from inside, lidar localiser pose",
+   "off_m": 0.212,
+   "n": 31,
+   "range_m": 0.76,
+   "height_m": 0.34
+  },
+  {
+   "mark": "tag 5",
+   "kind": "tag",
+   "tape": [
+    -1.194,
+    -0.028
+   ],
+   "found": [
+    -1.318,
+    -0.016
+   ],
+   "how": "forward camera from inside, lidar localiser pose",
+   "off_m": 0.125,
+   "n": 7,
+   "range_m": 1.64,
+   "height_m": 0.65
+  },
+  {
+   "mark": "tag 6",
+   "kind": "tag",
+   "tape": [
+    -0.838,
+    2.283
+   ],
+   "found": [
+    -0.846,
+    2.317
+   ],
+   "how": "forward camera from inside, lidar localiser pose",
+   "off_m": 0.035,
+   "n": 81,
+   "range_m": 0.91,
+   "height_m": 0.52
+  },
+  {
+   "mark": "tag 7",
+   "kind": "tag",
+   "tape": [
+    -3.048,
+    1.724
+   ],
+   "found": [
+    -3.232,
+    1.607
+   ],
+   "how": "forward camera from inside, lidar localiser pose",
+   "off_m": 0.218,
+   "n": 56,
+   "range_m": 1.26,
+   "height_m": 0.67
+  },
+  {
+   "mark": "ceiling 8",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    -1.154,
+    -1.92
+   ],
+   "how": "ceiling camera, 202 sightings",
+   "scatter_m": 0.154
+  },
+  {
+   "mark": "ceiling 9",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    -3.051,
+    0.248
+   ],
+   "how": "ceiling camera, 34 sightings",
+   "scatter_m": 0.095
+  },
+  {
+   "mark": "ceiling 10",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    -1.054,
+    1.452
+   ],
+   "how": "ceiling camera, 1009 sightings",
+   "scatter_m": 0.086
+  },
+  {
+   "mark": "ceiling 11",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    2.233,
+    0.087
+   ],
+   "how": "ceiling camera, 133 sightings",
+   "scatter_m": 0.051
+  },
+  {
+   "mark": "ceiling 12",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    0.302,
+    -0.193
+   ],
+   "how": "ceiling camera, 1017 sightings",
+   "scatter_m": 0.085
+  },
+  {
+   "mark": "ceiling 13",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    -0.458,
+    -0.475
+   ],
+   "how": "ceiling camera, 1014 sightings",
+   "scatter_m": 0.081
+  },
+  {
+   "mark": "ceiling 14",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    2.123,
+    1.449
+   ],
+   "how": "ceiling camera, 95 sightings",
+   "scatter_m": 0.014
+  }
+ ]
+}

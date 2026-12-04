@@ -22,6 +22,7 @@
   section h2 small { font-weight:400; color:var(--dim); font-variant-numeric: tabular-nums; }
   .view { position:relative; aspect-ratio:16/9; background:#0a0c10; cursor:zoom-in; }
   .view.tall { aspect-ratio:4/3; cursor:default; }
+  .view.four3 { aspect-ratio:4/3; }
   .view img, .view canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
   .view .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); text-align:center; padding:12px; }
   section.big { position:fixed; inset:12px; z-index:10; }
@@ -106,6 +107,7 @@ const HELP = {
 };
 function setTab(t) {
   tab = t;
+  history.replaceState(null, '', t === 'drive' ? location.pathname : '#' + t);
   for (const b of document.querySelectorAll('nav button.tab')) b.classList.toggle('on', b.dataset.tab === t);
   $('cams').style.display = t === 'cams' ? '' : 'none';
   $('cloudpage').style.display = t === 'cloud' ? '' : 'none';
@@ -135,7 +137,7 @@ for (const view of document.querySelectorAll('.view[data-frame]')) {
       } catch (e) { msg.style.display = ''; msg.textContent = 'no frames: ' + e.message; await sleep(1500); }
       const now = performance.now();
       if (now - t0 > 2000) { fps.textContent = (shown * 1000 / (now - t0)).toFixed(1) + ' fps'; shown = 0; t0 = now; }
-      await sleep(Math.max(0, (view.dataset.src ? 500 : 140) - (performance.now() - start)));   // the tag cameras write 2 a second     // about 7 a second per panel
+      await sleep(Math.max(0, +(view.dataset.every || (view.dataset.src ? 500 : 140)) - (performance.now() - start)));   // the tag cameras write 2 a second     // about 7 a second per panel
     }
   })();
   if (view.classList.contains('clickdrive')) {
@@ -469,7 +471,7 @@ async function pollCloud() {
   c.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(0.5, Math.min(12, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))); drawCloud(); }, {passive: false});
 }
 addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('section.big').forEach(s => s.classList.remove('big')); });
-setTab('drive'); pollDrive(); pollState(); pollCloud(); pollNav();
+setTab([...document.querySelectorAll('nav button.tab')].some(b => b.dataset.tab === location.hash.slice(1)) ? location.hash.slice(1) : 'drive'); pollDrive(); pollState(); pollCloud(); pollNav();
 </script>
 </body>
 </html>

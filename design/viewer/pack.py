@@ -14,6 +14,8 @@ import numpy as np
 
 stl_dir, template, out_html = sys.argv[1:4]
 Q = 0.02                       # mm per step; int16 then reaches +-655 mm
+page = json.load(open(sys.argv[4])) if len(sys.argv) > 4 else {}
+Q = page.get('mesh_q', Q)       # a page can set a coarser step (the shop: 0.5 mm, +-16 m)
 meshes, lo, hi = {}, [], []
 for f in sorted(os.listdir(stl_dir)):
     if not f.endswith('.stl'):
@@ -34,7 +36,6 @@ for f in sorted(os.listdir(stl_dir)):
 lo, hi = np.min(lo, 0), np.max(hi, 0)
 mid = (lo + hi) / 2
 title = 'X-Drive frame mock-up'
-page = json.load(open(sys.argv[4])) if len(sys.argv) > 4 else {}
 title = page.get('title', title)
 view = {'variant': 'frame', 'title': title,
         'sub': 'goBILDA chassis with its eight bent plates, four TETRIX verticals in beam sockets on the top bent plates, top brackets under the aluminium top plate with its five LEGO plates, shelf brackets carrying a shelf, and the hub, converter, battery holder and power switch.',

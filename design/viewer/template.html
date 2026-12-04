@@ -128,6 +128,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
         <a href="lidar.html" id="nav-lidar">Lidar pavilion</a>
         <a href="otos.html" id="nav-otos">OTOS mount</a>
         <a href="nextgen_base.html" id="nav-nextgen_base">Next-gen base</a>
+        <a href="shop.html" id="nav-shop">Shop model</a>
       </nav>
       <h1 id="title"></h1>
       <p class="sub" id="sub"></p>
@@ -314,7 +315,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.localClippingEnabled = false;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 1, 20000);
+  const camera = new THREE.PerspectiveCamera(30, 1, VIEW.near || 1, VIEW.far || 20000);   // near/far: page settings for big scenes (the shop)
   camera.up.set(0, 0, 1);
   scene.add(camera);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f94, 0.75));
@@ -335,6 +336,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
   const cutMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, clippingPlanes: planes });
 
   const meshList = [];   // for picking
+  const texLoader = new THREE.TextureLoader();
   ITEMS.forEach(it => {
     it.group = new THREE.Group(); scene.add(it.group);
     it.parts = it.meshes.map(([name, color]) => {
@@ -349,13 +351,26 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
       it.group.add(back, mesh, edges); meshList.push(mesh);
       return { mesh, back, edges, mat, base: new THREE.Color(color) };
     });
+    // photo textures (page setting: an item's tex = [{img, c: 4 corners in mm, bottom left, bottom right,
+    // top right, top left}], images under VIEW.tex_dir): unlit quads just off the face
+    it.decals = (it.tex || []).map(d => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(d.c.flat()), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      const map = texLoader.load((VIEW.tex_dir || '') + d.img, () => { needs = true; });
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, clippingPlanes: planes }));
+      m.userData.item = it; it.group.add(m); meshList.push(m);
+      return m;
+    });
   });
 
   function applyTheme() {
     scene.background = new THREE.Color(css('--stage'));
     cutMat.color.set(css('--cut'));
     gridHolder.clear();
-    grid = new THREE.GridHelper(Math.ceil(VIEW.span / 50) * 50 + 100, Math.ceil(VIEW.span / 50) + 2, new THREE.Color(css('--grid-a')), new THREE.Color(css('--grid-b')));
+    const gstep = VIEW.grid || 50;      // grid cell, mm (page setting; 50 for the robot parts)
+    grid = new THREE.GridHelper(Math.ceil(VIEW.span / gstep) * gstep + 2 * gstep, Math.ceil(VIEW.span / gstep) + 2, new THREE.Color(css('--grid-a')), new THREE.Color(css('--grid-b')));
     grid.rotation.x = Math.PI / 2; grid.position.set(0, 0, VIEW.floor);
     gridHolder.add(grid);
     gridHolder.visible = document.getElementById('grid').checked;
@@ -376,6 +391,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
       p.edges.visible = edgesOn; p.edges.material.opacity = ghost ? 0.2 : 0.35;
       p.mat.emissive.set(hover === it ? 0x332200 : 0x000000);
     });
+    (it.decals || []).forEach(m => { m.material.transparent = ghost; m.material.opacity = ghost ? 0.22 : 1; m.material.depthWrite = !ghost; m.material.needsUpdate = true; });
     it.group.position.set(0, 0, it.move * explode);
     it.group.rotation.set(0, 0, 0);
     const row = document.querySelector(`[data-row="${it.id}"]`);
@@ -471,7 +487,7 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
   }
   function modelPoint(h) { const it = h.object.userData.item; return h.point.clone().sub(it.group.position); }
   function dot(p, col) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshBasicMaterial({ color: col, depthTest: false }));
+    const m = new THREE.Mesh(new THREE.SphereGeometry(VIEW.mark || 0.35, 16, 12), new THREE.MeshBasicMaterial({ color: col, depthTest: false }));
     m.position.copy(p); m.renderOrder = 10; marks.add(m);
   }
   function clearPts() { pts = []; marks.clear(); needs = true; }
@@ -541,6 +557,31 @@ h1 { font-family: var(--f-display); font-weight: 600; font-size: 22px; line-heig
   new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   resize(); applyTheme(); ITEMS.forEach(applyItem); applyCut(); setView('iso');
+  // A link can open the camera on a place: #cam=x,y,z,tx,ty,tz (mm), or on a photo-textured face: #face=<id>
+  function fromHash() {
+    const h = decodeURIComponent(location.hash.slice(1)), [k, v] = h.split('=');
+    if (k === 'cam' && v) {
+      const n = v.split(',').map(Number);
+      if (n.length === 6 && n.every(isFinite)) { camera.position.set(n[0], n[1], n[2]); controls.target.set(n[3], n[4], n[5]); controls.update(); needs = true; }
+    }
+    if (k === 'face' && v) {
+      for (const it of ITEMS) for (const m of it.decals || []) {
+        const d = (it.tex || [])[it.decals.indexOf(m)];
+        if (!d || d.img.replace(/\.jpg$/, '') !== v) continue;
+        const c = d.c.map(q => new THREE.Vector3(...q));
+        const mid = c[0].clone().add(c[1]).add(c[2]).add(c[3]).multiplyScalar(0.25);
+        const nrm = new THREE.Vector3().subVectors(c[1], c[0]).cross(new THREE.Vector3().subVectors(c[3], c[0])).normalize();
+        const w = c[0].distanceTo(c[1]);
+        // the side the photo was taken from: the face's normal pointing away from its box
+        const box = new THREE.Box3().setFromObject(it.parts[0].mesh), bc = box.getCenter(new THREE.Vector3());
+        if (nrm.dot(new THREE.Vector3().subVectors(mid, bc)) < 0) nrm.negate();
+        if (d.from) camera.position.set(...d.from);   // where the photo was taken from (open floor), raised
+        else camera.position.copy(mid).addScaledVector(nrm, Math.max(1800, w * 1.9)).add(new THREE.Vector3(0, 0, 250));
+        controls.target.copy(mid); controls.update(); needs = true;
+      }
+    }
+  }
+  fromHash(); window.addEventListener('hashchange', fromHash);
 })();
 </script>
 </body>

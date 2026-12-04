@@ -1,0 +1,1201 @@
+{
+ "variant": "shop",
+ "title": "Shop model, 36 in. high",
+ "sub": "The garage and the work patio as boxes 36 in. high: the garage walls (doors open), the pieces Eric confirmed in the garage drawing (orange) and the benches and obstacles he marked on the to-scale site map (cyan), 2026-12-03. 24 faces carry a photo from the robot's colour camera, one photo per face (no stitching), taken square or at an angle and straightened onto the face; black = outside that photo.",
+ "tex_dir": "shop_tex/",
+ "mesh_q": 0.5,
+ "grid": 304.8,
+ "far": 200000,
+ "near": 10,
+ "mark": 40,
+ "groups": [
+  {
+   "name": "Floor",
+   "items": [
+    {
+     "id": "floor",
+     "label": "Garage floor",
+     "note": "inside the outer walls",
+     "move": 0,
+     "meshes": [
+      [
+       "floor",
+       "#8d9196"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Benches and obstacles (cyan, Eric)",
+   "items": [
+    {
+     "id": "box00",
+     "label": "c14",
+     "move": 0,
+     "note": "0' 8\" x 2' 7\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box00",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box01",
+     "label": "c15",
+     "move": 0,
+     "note": "1' 10\" x 5' 4\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box01",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box02",
+     "label": "c16",
+     "move": 0,
+     "note": "11' 2\" x 2' 0\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box02",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box03",
+     "label": "c17",
+     "move": 0,
+     "note": "14' 1\" x 2' 3\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box03",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box04",
+     "label": "c18",
+     "move": 0,
+     "note": "2' 8\" x 11' 5\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box04",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box05",
+     "label": "c19",
+     "move": 0,
+     "note": "7' 6\" x 2' 4\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box05",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box06",
+     "label": "c20",
+     "move": 0,
+     "note": "2' 5\" x 6' 3\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box06",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box07",
+     "label": "c21",
+     "move": 0,
+     "note": "4' 0\" x 2' 0\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box07",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box08",
+     "label": "c22",
+     "move": 0,
+     "note": "18' 0\" x 3' 1\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box08",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box09",
+     "label": "c23",
+     "move": 0,
+     "note": "0' 8\" x 4' 0\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box09",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box10",
+     "label": "c24",
+     "move": 0,
+     "note": "5' 7\" x 2' 0\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box10",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box11",
+     "label": "c25",
+     "move": 0,
+     "note": "5' 0\" x 2' 4\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box11",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box12",
+     "label": "c26",
+     "move": 0,
+     "note": "2' 5\" x 18' 9\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box12",
+       "#3fc9d6"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b12_3_2.jpg",
+       "c": [
+        [
+         2104.0,
+         1686.6,
+         0.0
+        ],
+        [
+         2104.0,
+         255.0,
+         0.0
+        ],
+        [
+         2104.0,
+         255.0,
+         914.4
+        ],
+        [
+         2104.0,
+         1686.6,
+         914.4
+        ]
+       ],
+       "from": [
+        593.0,
+        670.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b12_3_3.jpg",
+       "c": [
+        [
+         2104.0,
+         3118.3,
+         0.0
+        ],
+        [
+         2104.0,
+         1686.6,
+         0.0
+        ],
+        [
+         2104.0,
+         1686.6,
+         914.4
+        ],
+        [
+         2104.0,
+         3118.3,
+         914.4
+        ]
+       ],
+       "from": [
+        794.0,
+        2624.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box13",
+     "label": "c27",
+     "move": 0,
+     "note": "2' 5\" x 3' 1\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box13",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box14",
+     "label": "c28",
+     "move": 0,
+     "note": "2' 5\" x 4' 0\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box14",
+       "#3fc9d6"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b14_3.jpg",
+       "c": [
+        [
+         1878.7,
+         -1179.4,
+         0.0
+        ],
+        [
+         1878.7,
+         -2398.6,
+         0.0
+        ],
+        [
+         1878.7,
+         -2398.6,
+         914.4
+        ],
+        [
+         1878.7,
+         -1179.4,
+         914.4
+        ]
+       ],
+       "from": [
+        547.0,
+        -1742.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box15",
+     "label": "c29",
+     "move": 0,
+     "note": "5' 7\" x 0' 6\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box15",
+       "#3fc9d6"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b15_3.jpg",
+       "c": [
+        [
+         383.9,
+         -2457.5,
+         0.0
+        ],
+        [
+         383.9,
+         -2608.4,
+         0.0
+        ],
+        [
+         383.9,
+         -2608.4,
+         914.4
+        ],
+        [
+         383.9,
+         -2457.5,
+         914.4
+        ]
+       ],
+       "from": [
+        -338.0,
+        -1413.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box16",
+     "label": "c30",
+     "move": 0,
+     "note": "5' 7\" x 2' 0\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box16",
+       "#3fc9d6"
+      ]
+     ]
+    },
+    {
+     "id": "box17",
+     "label": "c31",
+     "move": 0,
+     "note": "2' 1\" x 2' 4\", 36 in. high. Eric overlay 2026-12-03 (cyan)",
+     "meshes": [
+      [
+       "box17",
+       "#3fc9d6"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Garage drawing pieces (orange, confirmed)",
+   "items": [
+    {
+     "id": "box18",
+     "label": "WOOD",
+     "move": 0,
+     "note": "5' 0\" x 3' 0\", 36 in. high. garage drawing, confirmed by Eric 2026-12-03 (orange)",
+     "meshes": [
+      [
+       "box18",
+       "#f0973a"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b18_2.jpg",
+       "c": [
+        [
+         -248.7,
+         1191.3,
+         0.0
+        ],
+        [
+         1275.3,
+         1192.8,
+         0.0
+        ],
+        [
+         1275.3,
+         1192.8,
+         914.4
+        ],
+        [
+         -248.7,
+         1191.3,
+         914.4
+        ]
+       ],
+       "from": [
+        236.0,
+        -161.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b18_0.jpg",
+       "c": [
+        [
+         1274.4,
+         2113.2,
+         0.0
+        ],
+        [
+         -249.6,
+         2111.7,
+         0.0
+        ],
+        [
+         -249.6,
+         2111.7,
+         914.4
+        ],
+        [
+         1274.4,
+         2113.2,
+         914.4
+        ]
+       ],
+       "from": [
+        -852.0,
+        2720.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box19",
+     "label": "METAL",
+     "move": 0,
+     "note": "4' 0\" x 3' 0\", 36 in. high. garage drawing, confirmed by Eric 2026-12-03 (orange)",
+     "meshes": [
+      [
+       "box19",
+       "#f0973a"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b19_2.jpg",
+       "c": [
+        [
+         -1467.9,
+         1190.2,
+         0.0
+        ],
+        [
+         -248.7,
+         1191.3,
+         0.0
+        ],
+        [
+         -248.7,
+         1191.3,
+         914.4
+        ],
+        [
+         -1467.9,
+         1190.2,
+         914.4
+        ]
+       ],
+       "from": [
+        -255.0,
+        -143.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b19_0.jpg",
+       "c": [
+        [
+         -249.6,
+         2111.7,
+         0.0
+        ],
+        [
+         -1468.8,
+         2110.6,
+         0.0
+        ],
+        [
+         -1468.8,
+         2110.6,
+         914.4
+        ],
+        [
+         -249.6,
+         2111.7,
+         914.4
+        ]
+       ],
+       "from": [
+        -1896.0,
+        2717.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b19_1.jpg",
+       "c": [
+        [
+         -1471.8,
+         2107.6,
+         0.0
+        ],
+        [
+         -1470.9,
+         1193.2,
+         0.0
+        ],
+        [
+         -1470.9,
+         1193.2,
+         914.4
+        ],
+        [
+         -1471.8,
+         2107.6,
+         914.4
+        ]
+       ],
+       "from": [
+        -1950.0,
+        694.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box20",
+     "label": "GF-C1",
+     "move": 0,
+     "note": "2' 6\" x 4' 0\", 36 in. high. garage drawing, confirmed by Eric 2026-12-03 (orange)",
+     "meshes": [
+      [
+       "box20",
+       "#f0973a"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b20_3.jpg",
+       "c": [
+        [
+         -2379.6,
+         1433.6,
+         0.0
+        ],
+        [
+         -2380.7,
+         2652.8,
+         0.0
+        ],
+        [
+         -2380.7,
+         2652.8,
+         914.4
+        ],
+        [
+         -2379.6,
+         1433.6,
+         914.4
+        ]
+       ],
+       "from": [
+        -761.0,
+        2575.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box21",
+     "label": "GF-C2",
+     "move": 0,
+     "note": "2' 6\" x 4' 0\", 36 in. high. garage drawing, confirmed by Eric 2026-12-03 (orange)",
+     "meshes": [
+      [
+       "box21",
+       "#f0973a"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b21_3.jpg",
+       "c": [
+        [
+         -2378.4,
+         189.0,
+         0.0
+        ],
+        [
+         -2379.5,
+         1408.2,
+         0.0
+        ],
+        [
+         -2379.5,
+         1408.2,
+         914.4
+        ],
+        [
+         -2378.4,
+         189.0,
+         914.4
+        ]
+       ],
+       "from": [
+        -441.0,
+        828.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box22",
+     "label": "GF-C3",
+     "move": 0,
+     "note": "2' 6\" x 4' 0\", 36 in. high. garage drawing, confirmed by Eric 2026-12-03 (orange)",
+     "meshes": [
+      [
+       "box22",
+       "#f0973a"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b22_3.jpg",
+       "c": [
+        [
+         -2377.2,
+         -1055.6,
+         0.0
+        ],
+        [
+         -2378.4,
+         163.6,
+         0.0
+        ],
+        [
+         -2378.4,
+         163.6,
+         914.4
+        ],
+        [
+         -2377.2,
+         -1055.6,
+         914.4
+        ]
+       ],
+       "from": [
+        -1594.0,
+        662.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box23",
+     "label": "SAW",
+     "move": 0,
+     "note": "2' 8\" x 6' 5\", 36 in. high. garage drawing, confirmed by Eric 2026-12-03 (orange)",
+     "meshes": [
+      [
+       "box23",
+       "#f0973a"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b23_3_1.jpg",
+       "c": [
+        [
+         -650.4,
+         -673.0,
+         0.0
+        ],
+        [
+         -651.3,
+         304.9,
+         0.0
+        ],
+        [
+         -651.3,
+         304.9,
+         914.4
+        ],
+        [
+         -650.4,
+         -673.0,
+         914.4
+        ]
+       ],
+       "from": [
+        629.0,
+        703.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b23_1_0.jpg",
+       "c": [
+        [
+         -1470.1,
+         304.2,
+         0.0
+        ],
+        [
+         -1469.1,
+         -673.7,
+         0.0
+        ],
+        [
+         -1469.1,
+         -673.7,
+         914.4
+        ],
+        [
+         -1470.1,
+         304.2,
+         914.4
+        ]
+       ],
+       "from": [
+        -1838.0,
+        713.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b23_3_0.jpg",
+       "c": [
+        [
+         -649.4,
+         -1650.9,
+         0.0
+        ],
+        [
+         -650.4,
+         -673.0,
+         0.0
+        ],
+        [
+         -650.4,
+         -673.0,
+         914.4
+        ],
+        [
+         -649.4,
+         -1650.9,
+         914.4
+        ]
+       ],
+       "from": [
+        712.0,
+        -1613.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b23_0.jpg",
+       "c": [
+        [
+         -654.3,
+         307.9,
+         0.0
+        ],
+        [
+         -1467.1,
+         307.2,
+         0.0
+        ],
+        [
+         -1467.1,
+         307.2,
+         914.4
+        ],
+        [
+         -654.3,
+         307.9,
+         914.4
+        ]
+       ],
+       "from": [
+        -1862.0,
+        1179.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box24",
+     "label": "SIDE",
+     "move": 0,
+     "note": "2' 2\" x 2' 8\", 36 in. high. garage drawing, confirmed by Eric 2026-12-03 (orange)",
+     "meshes": [
+      [
+       "box24",
+       "#f0973a"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b24_3.jpg",
+       "c": [
+        [
+         -724.9,
+         -2463.7,
+         0.0
+        ],
+        [
+         -725.6,
+         -1650.9,
+         0.0
+        ],
+        [
+         -725.6,
+         -1650.9,
+         914.4
+        ],
+        [
+         -724.9,
+         -2463.7,
+         914.4
+        ]
+       ],
+       "from": [
+        414.0,
+        -2074.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box25",
+     "label": "LAUNDRY",
+     "move": 0,
+     "note": "4' 10\" x 2' 6\", 36 in. high. garage drawing, confirmed by Eric 2026-12-03 (orange)",
+     "meshes": [
+      [
+       "box25",
+       "#f0973a"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b25_2.jpg",
+       "c": [
+        [
+         -2282.6,
+         3170.6,
+         0.0
+        ],
+        [
+         -809.4,
+         3172.0,
+         0.0
+        ],
+        [
+         -809.4,
+         3172.0,
+         914.4
+        ],
+        [
+         -2282.6,
+         3170.6,
+         914.4
+        ]
+       ],
+       "from": [
+        -191.0,
+        2495.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b25_3.jpg",
+       "c": [
+        [
+         -806.4,
+         3175.0,
+         0.0
+        ],
+        [
+         -807.2,
+         3937.0,
+         0.0
+        ],
+        [
+         -807.2,
+         3937.0,
+         914.4
+        ],
+        [
+         -806.4,
+         3175.0,
+         914.4
+        ]
+       ],
+       "from": [
+        567.0,
+        2639.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box26",
+     "label": "B-S",
+     "move": 0,
+     "note": "8' 6\" x 2' 6\", 36 in. high. garage drawing, confirmed by Eric 2026-12-03 (orange)",
+     "meshes": [
+      [
+       "box26",
+       "#f0973a"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b26_1.jpg",
+       "c": [
+        [
+         202.8,
+         3937.9,
+         0.0
+        ],
+        [
+         203.6,
+         3175.9,
+         0.0
+        ],
+        [
+         203.6,
+         3175.9,
+         914.4
+        ],
+        [
+         202.8,
+         3937.9,
+         914.4
+        ]
+       ],
+       "from": [
+        -958.0,
+        2601.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b26_2_0.jpg",
+       "c": [
+        [
+         206.6,
+         3172.9,
+         0.0
+        ],
+        [
+         1502.0,
+         3174.2,
+         0.0
+        ],
+        [
+         1502.0,
+         3174.2,
+         914.4
+        ],
+        [
+         206.6,
+         3172.9,
+         914.4
+        ]
+       ],
+       "from": [
+        -362.0,
+        2664.0,
+        1100.0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "box27",
+     "label": "WELD",
+     "move": 0,
+     "note": "2' 11\" x 4' 0\", 36 in. high. garage drawing, confirmed by Eric 2026-12-03 (orange)",
+     "meshes": [
+      [
+       "box27",
+       "#f0973a"
+      ]
+     ],
+     "tex": [
+      {
+       "img": "b27_0.jpg",
+       "c": [
+        [
+         1619.2,
+         142.5,
+         0.0
+        ],
+        [
+         730.2,
+         141.6,
+         0.0
+        ],
+        [
+         730.2,
+         141.6,
+         914.4
+        ],
+        [
+         1619.2,
+         142.5,
+         914.4
+        ]
+       ],
+       "from": [
+        39.0,
+        708.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b27_1.jpg",
+       "c": [
+        [
+         727.2,
+         138.6,
+         0.0
+        ],
+        [
+         728.3,
+         -1080.6,
+         0.0
+        ],
+        [
+         728.3,
+         -1080.6,
+         914.4
+        ],
+        [
+         727.2,
+         138.6,
+         914.4
+        ]
+       ],
+       "from": [
+        -223.0,
+        -1867.0,
+        1100.0
+       ]
+      },
+      {
+       "img": "b27_2.jpg",
+       "c": [
+        [
+         731.3,
+         -1083.6,
+         0.0
+        ],
+        [
+         1620.3,
+         -1082.7,
+         0.0
+        ],
+        [
+         1620.3,
+         -1082.7,
+         914.4
+        ],
+        [
+         731.3,
+         -1083.6,
+         914.4
+        ]
+       ],
+       "from": [
+        68.0,
+        -2149.0,
+        1100.0
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Garage walls (36 in. cut)",
+   "items": [
+    {
+     "id": "box28",
+     "label": "south 0-112 in.",
+     "move": 0,
+     "note": "9' 4\" x 0' 6\", 36 in. high. garage drawing (walls, doors open)",
+     "meshes": [
+      [
+       "box28",
+       "#cfc8bb"
+      ]
+     ]
+    },
+    {
+     "id": "box29",
+     "label": "south 144-250 in.",
+     "move": 0,
+     "note": "8' 10\" x 0' 6\", 36 in. high. garage drawing (walls, doors open)",
+     "meshes": [
+      [
+       "box29",
+       "#cfc8bb"
+      ]
+     ]
+    },
+    {
+     "id": "box30",
+     "label": "north 0-56 in.",
+     "move": 0,
+     "note": "4' 8\" x 0' 8\", 36 in. high. garage drawing (walls, doors open)",
+     "meshes": [
+      [
+       "box30",
+       "#cfc8bb"
+      ]
+     ]
+    },
+    {
+     "id": "box31",
+     "label": "north 221-250 in.",
+     "move": 0,
+     "note": "2' 4\" x 0' 8\", 36 in. high. garage drawing (walls, doors open)",
+     "meshes": [
+      [
+       "box31",
+       "#cfc8bb"
+      ]
+     ]
+    },
+    {
+     "id": "box32",
+     "label": "west 0-266 in.",
+     "move": 0,
+     "note": "0' 8\" x 22' 2\", 36 in. high. garage drawing (walls, doors open)",
+     "meshes": [
+      [
+       "box32",
+       "#cfc8bb"
+      ]
+     ]
+    },
+    {
+     "id": "box33",
+     "label": "east 0-266 in.",
+     "move": 0,
+     "note": "0' 6\" x 22' 2\", 36 in. high. garage drawing (walls, doors open)",
+     "meshes": [
+      [
+       "box33",
+       "#cfc8bb"
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "axes": "<b>x</b> west, <b>y</b> south, <b>z</b> up, mm, from the shop origin (under buzzkill camera 7). Top view: south up, west right, as Eric's maps. Grid 1 ft.",
+ "status": "Built by pis/tools/shop_model.py --viewer from pis/slam/shop_model/model.json."
+}

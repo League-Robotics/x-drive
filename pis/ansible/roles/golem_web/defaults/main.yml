@@ -19,7 +19,7 @@ golem_web_front: false
 golem_web_api: false
 golem_web_status: false
 #   golem_web_tags: true     (heimdall) tag_camera.py on each camera in golem_web_tag_cameras,
-#                                     served at /<name>/ (tags.json, frame.jpg, full.jpg)
+#                                     served at /<name>/ (tags.json, frame.jpg, full.jpg; focus.jpg with focus: true)
 golem_web_tags: false
 golem_web_tag_cameras:
   - name: tags                  # the downward floor camera (Microdia/Sonix)
@@ -35,6 +35,22 @@ golem_web_tag_cameras:
     lines: false
     cal: ""
     intrinsics: ceilingcam_intrinsics.json   # pis/slam/, from AprilCam's calibrator (26 views, 0.47 px rms)
+  # 2026-12-03 evening: both were unplugged for an upward Arducam 12MP (/up/; flaky USB stream
+  # start, 2 fps at 12 MP, 16 at 720p); Eric found the 3D camera's colour picture better, pulled
+  # the Arducam and plugged these two back in (re-plugged: the ceiling camera may have moved,
+  # check its fit before trusting ceiling positions). The Arducam's entry was:
+  #  - name: up
+  #    device: /dev/v4l/by-id/usb-Arducam_Technology_Co.__Ltd._Arducam_12MP_SN0001-video-index0
+  #    size: 1280x720
+  #    fps: 30
+  #    families: ""              # "" = no tag search
+  #    lines: false
+  #    cal: ""
+  #    jpeg_width: 1280
+  #    jpeg_every: 0.1
+  #    full_every: 2.0
+  #    focus: true               # focus.jpg + 'sharpness', for focusing a lens by hand
+golem_web_tag_cameras_retired: [up]   # units stopped, disabled and removed
 golem_web_tags_v4l2: ""         # camera controls, v4l2-ctl --set-ctrl syntax (all cameras)
 
 robot_name: golem

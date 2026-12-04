@@ -5,7 +5,7 @@
     uv run --with numpy --with opencv-python-headless pis/tools/shop_check.py LOG.jsonl[,LOG2...] [OUT_PREFIX]
 
 LOG from pis/tools/survey_log.py with the shop pose known ('pose_shop'). Uses:
-  upright 25h9 tags (forward camera; nearest sightings), floor tag 14 (36h11, floor camera),
+  upright 25h9 tags (forward camera; nearest sightings), any 36h11 floor tags in MARKS (floor camera),
   the chalk line (east-west zero, shop y = -0.765: floor-camera lines running along x within
   0.4 m of it, their mean y), and the ceiling tags (ceiling camera rays, mount from
   pis/slam/ceiling_tags.json; their own positions came from the robot, so they check the

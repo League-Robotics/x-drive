@@ -5,7 +5,7 @@
 
 Draws, in the shop frame (x north, y west, m), south up and west right like the web page, 1 m grid:
 the two zero lines (east-west zero: the chalk line, shop y = -0.765; north-south zero: the yard
-door threshold, shop x = 2.5, carried west along the outside of the shop's north wall), the
+door threshold, shop x = 2.667 (outer face of the north wall), carried west along the outside of the shop's north wall), the
 origin (tag 2), the upright 25h9 tags with the way they face where Eric gave it, the 36h11 floor
 tag 14, and the white dots. Every label gives the site grid (feet and inches west of the origin,
 and north/south of the threshold) and the shop frame. Robot-measured marks are fitted to this.
@@ -19,7 +19,10 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent / 'slam' / 'datums_map.png'
 
-EW0, NS0 = -0.765, 2.5          # shop y of the east-west zero, shop x of the north-south zero
+# North-south zero: the yard door threshold, which is the OUTER face of the shop's north wall (Eric,
+# 2026-12-03); shop x from the garage drawing as fitted to the lidar (scratch/garage/garage_overlay.json,
+# outer north face at the door). Was 2.5 until 2026-12-03, which is the wall's inner face: 6.6 in. south.
+EW0, NS0 = -0.765, 2.667        # shop y of the east-west zero, shop x of the north-south zero
 FT = 0.3048
 
 
@@ -35,16 +38,15 @@ def site(x, y):
 
 # (label, shop x, shop y, kind, facing: 'N', 'S', 'E', 'W' or None)
 MARKS = [
-    ('tag 2 (origin)', 2.5, -0.765, 'tag', None),
-    ('tag 3', 2.5, 2.029, 'tag', 'N'),
-    ('tag 4', 2.5, 10.640, 'tag', None),
-    ('tag 5', -1.361, -0.028, 'tag', 'N'),
-    ('tag 6', -1.005, 2.283, 'tag', None),        # a north-south tag: faces east or west, not said which
-    ('tag 7', -3.215, 1.724, 'tag', 'N'),
-    ('floor tag 14', -0.699, -0.173, 'floortag', None),
-    ('dot 1', 2.5, 4.518, 'dot', None),
-    ('dot 2', 2.5, 6.906, 'dot', None),
-    ('dot 3', 2.5, 9.065, 'dot', None),
+    ('tag 2 (origin)', NS0, -0.765, 'tag', None),
+    ('tag 3', NS0, 2.029, 'tag', 'N'),
+    ('tag 4', NS0, 10.640, 'tag', None),
+    ('tag 5', NS0 - 3.861, -0.028, 'tag', 'N'),     # 12' 8" south of the threshold
+    ('tag 6', NS0 - 3.505, 2.283, 'tag', None),     # 11' 6" south; north-south tag, faces east or west
+    ('tag 7', NS0 - 5.715, 1.724, 'tag', 'N'),      # 18' 9" south ("about")
+    ('dot 1', NS0, 4.518, 'dot', None),
+    ('dot 2', NS0, 6.906, 'dot', None),
+    ('dot 3', NS0, 9.065, 'dot', None),
 ]
 
 
@@ -65,7 +67,7 @@ def main():
     cv2.putText(img, 'east-west zero: chalk line, shop y = -0.765', (cv(x0, EW0)[0] + 6, cv(-4.2, EW0)[1]),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 100, 220), 1)
     cv2.line(img, cv(NS0, y0), cv(NS0, y1), (0, 120, 240), 2)
-    cv2.putText(img, 'north-south zero: yard door threshold, shop x = 2.5', (cv(NS0, 3.0)[0], cv(NS0, 3.0)[1] + 18),
+    cv2.putText(img, 'north-south zero: yard door threshold, shop x = %.3f' % NS0, (cv(NS0, 3.0)[0], cv(NS0, 3.0)[1] + 18),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 100, 220), 1)
     for lab, x, y, kind, facing in MARKS:
         p = cv(x, y)

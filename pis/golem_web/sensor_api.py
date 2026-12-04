@@ -553,7 +553,9 @@ class Sensors:
         # Only out past the north wall (shop x > 2.55): inside, a bad anchor must never override the
         # lidar localiser (2026-12-02 it did, and the navigator drove off course).
         if (getattr(loc, 'hold', False) and a is not None and not a.get('fitted') and ob is not None
-                and here is not None and here[0] > 2.55 and loc.score < 0.45 and rate < 0.6):
+                and here is not None and here[0] > 2.55 and rate < 0.6):
+            # (any fit score: out there the shop grid's few cells fit a scan at 0.7 to 0.8 and the
+            # nudges walked the pose 0.5 m off along the patio, 2026-12-03)
             wm = self.tf(MAP, BASE)
             if wm is not None:
                 c, s = math.cos(a['rot']), math.sin(a['rot'])
@@ -757,6 +759,12 @@ def make_handler(sensors):
                         sensors.nav.v_rough = min(0.5, max(0.05, float(a_['v_rough'])))
                 elif what == 'fit' and 'hold' in a_:      # keep the place by odometry when the fit goes poor (outside)
                     sensors.loc.hold = bool(a_['hold'])
+                elif what == 'fit' and 'rot' in a_:   # told exactly where it is (from tags or marks): take it
+                    ob = sensors.odom_at()
+                    if ob is not None:
+                        sensors.loc._set_from((float(a_['x']), float(a_['y']), float(a_['rot'])), pose2d(ob))
+                        sensors.loc.low_since = None
+                        sensors.loc.info = dict(sensors.loc.info, how='set by hand')
                 elif what == 'fit':               # 'Find myself': drop the place in the shop and fit a scan afresh
                     sensors.nav.stop('finding myself')
                     sensors.loc.O = None

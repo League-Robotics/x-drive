@@ -1,0 +1,409 @@
+{
+ "yard_fit": {
+  "turn_deg": 88.59185289863446,
+  "scale": 1.077232645047771,
+  "marks": [
+   "tag 3",
+   "tag 4",
+   "cross 1",
+   "cross 2",
+   "cross 3"
+  ]
+ },
+ "marks": [
+  {
+   "mark": "cross 1",
+   "kind": "cross",
+   "tape": [
+    2.667,
+    4.518
+   ],
+   "found": [
+    2.608,
+    4.608
+   ],
+   "how": "yard SLAM, similarity fit",
+   "off_m": 0.108,
+   "leave_one_out_m": 0.151
+  },
+  {
+   "mark": "cross 2",
+   "kind": "cross",
+   "tape": [
+    2.667,
+    6.906
+   ],
+   "found": [
+    2.609,
+    6.779
+   ],
+   "how": "yard SLAM, similarity fit",
+   "off_m": 0.14,
+   "leave_one_out_m": 0.175
+  },
+  {
+   "mark": "cross 3",
+   "kind": "cross",
+   "tape": [
+    2.667,
+    9.065
+   ],
+   "found": [
+    2.629,
+    8.983
+   ],
+   "how": "yard SLAM, similarity fit",
+   "off_m": 0.09,
+   "leave_one_out_m": 0.132
+  },
+  {
+   "mark": "tag 3",
+   "kind": "tag",
+   "tape": [
+    2.667,
+    2.029
+   ],
+   "found": [
+    2.741,
+    2.042
+   ],
+   "how": "yard SLAM, similarity fit",
+   "off_m": 0.075,
+   "leave_one_out_m": 0.211
+  },
+  {
+   "mark": "tag 4",
+   "kind": "tag",
+   "tape": [
+    2.667,
+    10.64
+   ],
+   "found": [
+    2.748,
+    10.746
+   ],
+   "how": "yard SLAM, similarity fit",
+   "off_m": 0.133,
+   "leave_one_out_m": 0.3
+  },
+  {
+   "mark": "tag 15",
+   "kind": "tag",
+   "tape": null,
+   "found": [
+    1.297,
+    5.46
+   ],
+   "how": "yard SLAM through the fit (not taped)"
+  },
+  {
+   "mark": "tag 18",
+   "kind": "tag",
+   "tape": null,
+   "found": [
+    4.038,
+    9.424
+   ],
+   "how": "yard SLAM through the fit (not taped)"
+  },
+  {
+   "mark": "tag 2",
+   "kind": "tag",
+   "tape": [
+    2.667,
+    -0.765
+   ],
+   "found": [
+    2.562,
+    -0.581
+   ],
+   "how": "forward camera from inside, lidar localiser pose",
+   "off_m": 0.212,
+   "n": 31,
+   "range_m": 0.76,
+   "height_m": 0.34
+  },
+  {
+   "mark": "tag 5",
+   "kind": "tag",
+   "tape": [
+    -1.194,
+    -0.028
+   ],
+   "found": [
+    -1.318,
+    -0.016
+   ],
+   "how": "forward camera from inside, lidar localiser pose",
+   "off_m": 0.125,
+   "n": 7,
+   "range_m": 1.64,
+   "height_m": 0.65
+  },
+  {
+   "mark": "tag 6",
+   "kind": "tag",
+   "tape": [
+    -0.838,
+    2.283
+   ],
+   "found": [
+    -0.846,
+    2.317
+   ],
+   "how": "forward camera from inside, lidar localiser pose",
+   "off_m": 0.035,
+   "n": 81,
+   "range_m": 0.91,
+   "height_m": 0.52
+  },
+  {
+   "mark": "tag 7",
+   "kind": "tag",
+   "tape": [
+    -3.048,
+    1.724
+   ],
+   "found": [
+    -3.232,
+    1.607
+   ],
+   "how": "forward camera from inside, lidar localiser pose",
+   "off_m": 0.218,
+   "n": 56,
+   "range_m": 1.26,
+   "height_m": 0.67
+  },
+  {
+   "mark": "ceiling 8",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    -1.154,
+    -1.92
+   ],
+   "how": "ceiling camera, 202 sightings",
+   "scatter_m": 0.154
+  },
+  {
+   "mark": "ceiling 9",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    -3.051,
+    0.248
+   ],
+   "how": "ceiling camera, 34 sightings",
+   "scatter_m": 0.095
+  },
+  {
+   "mark": "ceiling 10",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    -1.054,
+    1.452
+   ],
+   "how": "ceiling camera, 1009 sightings",
+   "scatter_m": 0.086
+  },
+  {
+   "mark": "ceiling 11",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    2.233,
+    0.087
+   ],
+   "how": "ceiling camera, 133 sightings",
+   "scatter_m": 0.051
+  },
+  {
+   "mark": "ceiling 12",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    0.302,
+    -0.193
+   ],
+   "how": "ceiling camera, 1017 sightings",
+   "scatter_m": 0.085
+  },
+  {
+   "mark": "ceiling 13",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    -0.458,
+    -0.475
+   ],
+   "how": "ceiling camera, 1014 sightings",
+   "scatter_m": 0.081
+  },
+  {
+   "mark": "ceiling 14",
+   "kind": "ceiling",
+   "tape": null,
+   "found": [
+    2.123,
+    1.449
+   ],
+   "how": "ceiling camera, 95 sightings",
+   "scatter_m": 0.014
+  }
+ ],
+ "wall_tags": {
+  "2": {
+   "n": 31,
+   "range_m": 0.76,
+   "height_m": 0.34,
+   "map": [
+    -2.157,
+    -2.384
+   ],
+   "shop": [
+    2.562,
+    -0.581
+   ],
+   "shop_inside": [
+    2.562,
+    -0.581
+   ],
+   "n_inside": 31
+  },
+  "4": {
+   "n": 178,
+   "range_m": 0.88,
+   "height_m": 0.59,
+   "map": [
+    1.257,
+    -12.045
+   ],
+   "shop": [
+    2.454,
+    9.777
+   ],
+   "shop_inside": [
+    2.454,
+    9.777
+   ],
+   "n_inside": 174
+  },
+  "18": {
+   "n": 17,
+   "range_m": 2.1,
+   "height_m": 0.38,
+   "map": [
+    8.753,
+    -4.149
+   ],
+   "shop": [
+    3.647,
+    8.409
+   ],
+   "shop_inside": [
+    3.633,
+    8.398
+   ],
+   "n_inside": 2
+  },
+  "15": {
+   "n": 319,
+   "range_m": 1.83,
+   "height_m": 0.65,
+   "map": [
+    5.022,
+    -1.635
+   ],
+   "shop": [
+    1.037,
+    4.782
+   ],
+   "shop_inside": [
+    1.041,
+    4.782
+   ],
+   "n_inside": 291
+  },
+  "3": {
+   "n": 229,
+   "range_m": 1.46,
+   "height_m": 0.51,
+   "map": [
+    1.892,
+    -3.101
+   ],
+   "shop": [
+    2.322,
+    1.585
+   ]
+  },
+  "5": {
+   "n": 7,
+   "range_m": 1.64,
+   "height_m": 0.65,
+   "map": [
+    1.571,
+    -1.61
+   ],
+   "shop": [
+    -1.318,
+    -0.016
+   ],
+   "shop_inside": [
+    -1.318,
+    -0.016
+   ],
+   "n_inside": 7
+  },
+  "13": {
+   "n": 5,
+   "range_m": 4.29,
+   "height_m": 2.73,
+   "map": [
+    0.02,
+    -0.058
+   ],
+   "shop": [
+    -0.589,
+    0.234
+   ]
+  },
+  "7": {
+   "n": 56,
+   "range_m": 1.26,
+   "height_m": 0.67,
+   "map": [
+    3.684,
+    -2.824
+   ],
+   "shop": [
+    -3.232,
+    1.607
+   ],
+   "shop_inside": [
+    -3.232,
+    1.607
+   ],
+   "n_inside": 56
+  },
+  "6": {
+   "n": 81,
+   "range_m": 0.91,
+   "height_m": 0.52,
+   "map": [
+    0.907,
+    -4.015
+   ],
+   "shop": [
+    -0.846,
+    2.317
+   ],
+   "shop_inside": [
+    -0.846,
+    2.317
+   ],
+   "n_inside": 81
+  }
+ }
+}

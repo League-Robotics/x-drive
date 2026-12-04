@@ -197,3 +197,87 @@ def find_dots(gray, exclude_quads=(), min_px=20, max_px=90):
         out.append({'centre': [round(float(cent[i][0]) / s, 1), round(float(cent[i][1]) / s, 1)],
                     'diam_px': round(d / s, 1), 'fill': round(float(fill), 2), 'contrast': round(float(th[lab == i].mean()), 1)})
     return sorted(out, key=lambda d: -d['diam_px'])
+
+
+def find_crosses(gray, floor, exclude_quads=(), max_pts=8000):
+    """Eric's yard marks since 2026-12-03: white spray-painted crosses, two bars several cm wide and
+    tens of cm long at right angles, with drips round them. They are lines, not dots: too wide for
+    find_lines (sized for the 15-20 px chalk), so the paint is found against the floor's own level
+    and the bars are found on the floor itself. floor: pixel -> [ahead, left] m (tag_camera.Floor).
+
+    Paint = brighter than a very wide blur of the frame (the paint clipped out of it first) by 40 grey
+    levels (spray reads 60 to 100 above, bare concrete and paint specks less or too small). Each paint
+    pixel goes onto the floor; for each direction the paint's profile across it is taken: a bar is a
+    tall peak about 5 cm wide. The best direction and the one at right angles give the two bars, their
+    crossing the centre. Both must be bars: paint within 3 cm of each line spread over 10 cm or more
+    along it (specks and smudges fail), and together the two bars must hold 70 % of the paint
+    (stains fail). Returns [] or one cross:
+    {'centre_m', 'angle_deg' (first bar's direction, 0 = ahead), 'arms_m', 'peaks', 'in_bars', 'in_view',
+     'bars': two lines as [[ahead, left], [ahead, left]] end points}."""
+    H, W = gray.shape[:2]
+    s = WORK_W / W
+    g = cv2.resize(gray, (WORK_W, int(round(H * s))), interpolation=cv2.INTER_AREA) if s != 1 else gray
+    g = cv2.GaussianBlur(g, (5, 5), 0)
+    ok = robot_mask(*g.shape)
+    for q in exclude_quads:
+        q = np.asarray(q, np.float32) * s
+        c = q.mean(0)
+        m = np.zeros(g.shape, np.uint8)
+        cv2.fillPoly(m, [(c + (q - c) * 1.9).astype(np.int32)], 1)
+        ok &= m == 0
+    gf = g.astype(np.float32)
+    med = float(np.median(gf[ok]))
+    clip = np.minimum(gf, med + 8.0)
+    clip[~ok] = med
+    small = cv2.resize(clip, (clip.shape[1] // 4, clip.shape[0] // 4), interpolation=cv2.INTER_AREA)
+    level = cv2.resize(cv2.blur(small, (61, 61)), (clip.shape[1], clip.shape[0]), interpolation=cv2.INTER_LINEAR)
+    m = ((gf - level > 40.0) & ok).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0
+    vv, uu = np.nonzero(m)
+    if len(uu) < 400:
+        return []
+    if len(uu) > max_pts:
+        k = np.random.default_rng(0).choice(len(uu), max_pts, replace=False)
+        uu, vv = uu[k], vv[k]
+    P = np.asarray(floor(np.c_[uu / s, vv / s]))
+    def prof(a):
+        a = a % 180                    # the offset must be for the normal at the angle filed
+        n = np.array([math.cos(math.radians(a)), math.sin(math.radians(a))])
+        u = P @ n
+        h, e = np.histogram(u, bins=np.arange(u.min() - 0.02, u.max() + 0.03, 0.01))
+        hs = np.convolve(h, np.ones(5), 'same')
+        k = int(np.argmax(hs))
+        return (float(hs[k]), a, float(e[k] + 0.005))
+    best = [prof(a) for a in range(0, 180, 6)]                 # coarse, then 1 degree round the best two
+    best.sort(reverse=True)
+    for a0 in (best[0][1], (best[0][1] + 90) % 180):
+        best += [prof(a) for a in range(a0 - 5, a0 + 6)]
+    best.sort(reverse=True)
+    s1, a1, c1 = best[0]
+    a2 = (a1 + 90) % 180
+    s2, _, c2 = max(b for b in best if abs(((b[1] - a2 + 90) % 180) - 90) <= 4)
+    n1 = np.array([math.cos(math.radians(a1)), math.sin(math.radians(a1))])
+    n2 = np.array([math.cos(math.radians(a2)), math.sin(math.radians(a2))])
+    c = np.linalg.solve(np.vstack([n1, n2]), np.array([c1, c2]))
+    arms, bars = [], []
+    in_bars = np.zeros(len(P), bool)
+    for n, cc in ((n1, c1), (n2, c2)):
+        t = np.array([-n[1], n[0]])
+        near = np.abs(P @ n - cc) < 0.03
+        in_bars |= near
+        if near.sum() <= 50:
+            return []
+        along = P[near] @ t - c @ t
+        lo, hi = float(np.percentile(along, 5)), float(np.percentile(along, 95))
+        arms.append(round(hi - lo, 3))
+        bars.append([[round(float(v), 4) for v in c + lo * t], [round(float(v), 4) for v in c + hi * t]])
+    if min(arms) < 0.10:
+        return []
+    # a painted cross keeps most of its paint in its two bars (0.80 to 0.98 on the yard crosses);
+    # a stain or rough patch read as paint spreads it about (0.57 on the shop floor, 2026-12-03)
+    if in_bars.mean() < 0.70:
+        return []
+    return [{'centre_m': [round(float(c[0]), 4), round(float(c[1]), 4)], 'angle_deg': (a1 + 90) % 180,
+             'arms_m': arms, 'peaks': [round(s1 / 5, 1), round(s2 / 5, 1)], 'bars': bars,
+             'in_bars': round(float(in_bars.mean()), 3),
+             'in_view': bool(0.15 < c[0] < 0.40 and abs(c[1]) < 0.24)}]
