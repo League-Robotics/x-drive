@@ -36,6 +36,16 @@ server {
 {% endfor %}
 
 {% endif %}
+{% if golem_web_voice_upstream | default('') %}
+    # The voice agent (role xdrive_voice): its log for the Voice tab, and the phone's hello.
+    location /voice/ {
+        proxy_pass http://{{ golem_web_voice_upstream }}/;
+        proxy_connect_timeout 1s;
+        proxy_read_timeout 5s;
+        add_header Cache-Control "no-store";
+    }
+
+{% endif %}
 {% if golem_web_video_upstream %}
     # Any ROS image topic as MJPEG (a web_video_server): /video/stream?topic=...
     location /video/ {

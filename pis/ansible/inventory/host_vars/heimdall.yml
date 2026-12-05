@@ -48,3 +48,8 @@ ros_wired_units: [web-video-server, ros-cameras, camera-color-relay]
 
 # AprilTags from the USB camera (Microdia, looking down at the floor ahead), served at /tags/.
 golem_web_tags: true
+
+# Golem's voice agent (pis/ansible/roles/xdrive_voice): Claude behind the phone
+# app, its log at /voice/ for the page's Voice tab.
+install_xdrive_voice: true
+golem_web_voice_upstream: 127.0.0.1:8095

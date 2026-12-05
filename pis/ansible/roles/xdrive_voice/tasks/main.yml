@@ -1,0 +1,67 @@
+---
+- name: The API key is there
+  ansible.builtin.assert:
+    that: xdrive_voice_api_key | length > 20
+    fail_msg: "ANTHROPIC_API_KEY is not set: put it in the x-drive repo's .env (play.sh exports it)"
+
+- name: python3-venv
+  ansible.builtin.apt:
+    name: [python3-venv]
+    state: present
+
+- name: Directory
+  ansible.builtin.file:
+    path: "{{ xdrive_voice_dir }}"
+    state: directory
+    owner: "{{ xdrive_voice_user }}"
+    mode: "0755"
+
+- name: Virtualenv with the Anthropic SDK
+  ansible.builtin.pip:
+    name: ["anthropic>=1"]
+    virtualenv: "{{ xdrive_voice_dir }}/venv"
+    virtualenv_command: python3 -m venv
+  become_user: "{{ xdrive_voice_user }}"
+  notify: Restart xdrive-voice
+
+- name: The agent and the ceiling tags it drives to
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ xdrive_voice_dir }}/{{ item.dest }}"
+    owner: "{{ xdrive_voice_user }}"
+    mode: "0644"
+  loop:
+    - { src: "{{ playbook_dir }}/../../voice_agent/agent.py", dest: agent.py }
+    - { src: "{{ playbook_dir }}/../../slam/ceiling_tags.json", dest: ceiling_tags.json }
+  notify: Restart xdrive-voice
+
+- name: The key (root and the service only)
+  ansible.builtin.copy:
+    content: "ANTHROPIC_API_KEY={{ xdrive_voice_api_key }}\n"
+    dest: /etc/xdrive_voice.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart xdrive-voice
+
+- name: Log directory
+  ansible.builtin.file:
+    path: /var/log/xdrive_voice
+    state: directory
+    owner: "{{ xdrive_voice_user }}"
+    mode: "0755"
+
+- name: Service
+  ansible.builtin.template:
+    src: xdrive-voice.service.j2
+    dest: /etc/systemd/system/xdrive-voice.service
+    mode: "0644"
+  notify: Restart xdrive-voice
+
+- name: Enabled and running
+  ansible.builtin.systemd:
+    name: xdrive-voice
+    enabled: true
+    state: started
+    daemon_reload: true

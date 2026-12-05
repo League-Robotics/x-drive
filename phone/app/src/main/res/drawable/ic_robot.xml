@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plain robot head: the launcher icon -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#1F3A5F" android:pathData="M0,0h48v48h-48z" />
+    <path android:fillColor="#F2A900" android:pathData="M12,16h24a4,4 0 0 1 4,4v14a4,4 0 0 1 -4,4h-24a4,4 0 0 1 -4,-4v-14a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="#F2A900" android:pathData="M23,8h2v8h-2z" />
+    <path android:fillColor="#1F3A5F" android:pathData="M18,22a3,3 0 1 1 0,6a3,3 0 1 1 0,-6z" />
+    <path android:fillColor="#1F3A5F" android:pathData="M30,22a3,3 0 1 1 0,6a3,3 0 1 1 0,-6z" />
+    <path android:fillColor="#1F3A5F" android:pathData="M17,32h14v2h-14z" />
+</vector>

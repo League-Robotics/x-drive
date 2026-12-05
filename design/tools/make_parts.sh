@@ -36,6 +36,8 @@ echo "otos mount"   # plate face on the bed, posts up
 stl parts/otos_mount/otos_mount.scad parts/otos_mount/stl/otos_mount.stl -D 'part="print"'
 echo "pi case plate"   # case face on the bed, nut pockets up
 stl parts/pi_case_plate/pi_case_plate.scad parts/pi_case_plate/stl/pi_case_plate.stl -D 'part="print"'
+echo "phone holder"   # back face on the bed, turned 45 degrees to fit the 256 bed
+stl parts/phone_holder/phone_holder.scad parts/phone_holder/stl/phone_holder.stl -D 'part="print"'
 /opt/homebrew/bin/uv run -q --with trimesh --with numpy --with scipy --with networkx python - "$TMP" <<'PY'
 import sys, os, glob, trimesh
 tmp = sys.argv[1]; bad = False

@@ -1,0 +1,6 @@
+---
+- name: Restart xdrive-voice
+  ansible.builtin.systemd:
+    name: xdrive-voice
+    state: restarted
+    daemon_reload: true

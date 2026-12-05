@@ -40,13 +40,16 @@ run stl_base/lego_adapter.stl ../parts/lego_adapter/lego_adapter.scad
 for w in mount board hardware; do   # OTOS mount, in its arm frame
   run stl_base/otos_$w.stl ../parts/otos_mount/otos_mount.scad -D 'part="assembly"' -D "show=\"$w\""
 done
+for w in holder phone screws; do   # phone holder, in its own frame
+  run stl_base/phone_$w.stl ../parts/phone_holder/phone_holder.scad -D "part=\"$w\""
+done
 for v in plug open_back; do
   run stl_base/bracket_$v.stl $B -D 'part="assembly"' -D 'piece="body"' -D at_z=0 -D "variant=\"$v\""
 done
 
 # 2. every piece in place
 F=../assembly/frame.scad
-pieces="top_plate top_screws tlego_front tlego_centre tlego_back tlego_left tlego_right tlego_screws_fitted tlego_screws_new shelf shelf_screws rail_left rail_right flat_front flat_front_bottom flat_back flat_mid adapt_fl adapt_fr adapt_ml adapt_mr lego_left lego_right hub hub_usb otos_mount otos_board otos_hw converter makita switch_frame switch"
+pieces="top_plate top_screws tlego_front tlego_centre tlego_back tlego_left tlego_right tlego_screws_fitted tlego_screws_new shelf shelf_screws rail_left rail_right flat_front flat_front_bottom flat_back flat_mid adapt_fl adapt_fr adapt_ml adapt_mr lego_left lego_right hub hub_usb otos_mount otos_board otos_hw converter makita switch_frame switch phone_holder phone phone_screws"
 for c in fl fr bl br; do pieces="$pieces vertical_$c socket_$c top_$c shelfbr_$c bentT_$c bentB_$c motor_$c wheel_$c"; done
 for p in $pieces; do run stl/$p.stl $F -D "piece=\"$p\""; done
 

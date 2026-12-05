@@ -136,6 +136,7 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
 | Shelf bracket | `parts/shelf_bracket/shelf_bracket.scad` | v1: open_back and plug variants, STLs ready to try |
 | Lidar pavilion | `parts/lidar_mount/lidar_mount.scad`, `lidar_legs.scad` | v5: v4 base plate kept; legs + feet printed 2026-11-28, deck printing 2026-11-29. Viewer `viewer/lidar.html` still shows v4 |
 | Tag hat | `parts/tag_hat/tag_hat.scad` | v1, STL ready, not printed. Pictures: `scratch/tag_hat/` |
+| Phone holder | `parts/phone_holder/phone_holder.scad` | v1 drawn 2026-12-05, STL ready (`stl/phone_holder.stl`, turned 45° for the P1P bed), not printed. In `viewer/frame.html` |
 | OTOS mount | `parts/otos_mount/otos_mount.scad` | v4 printed 2026-11-29 (verlet, yellow); v5 drawn, waiting for Eric's check. Viewer `viewer/otos.html`. Page: `scratch/otos_mount/index.html` |
 
 Build all STLs and run the fit checks: `bash tools/make_parts.sh` (STLs go in `parts/*/stl/`).
@@ -202,3 +203,12 @@ Build all STLs and run the fit checks: `bash tools/make_parts.sh` (STLs go in `p
 - 2026-11-29: OTOS mount v5, Eric's numbers: the board is exactly 26 x 26 (was a 25.4 guess), and the whole part of
   each nut block that is over the board comes down 1.1 (was our 1.3). Pocket walls full height for 2.9 of the 3 nut.
 
+- 2026-12-05: Phone holder for the Moto G Play (Eric: phone 75 x 150 x 12 in its case, USB out of the bottom, bolt it
+  to the verticals; LEGO pin holes in the back matter more than the bolt holes). v1, our picks: one flat part, a pocket
+  (76.5 x 155.6 x 13, phone slides in from the open top, 3 mm lips with 45 degree undersides on the sides and bottom) on a
+  back plate one LEGO cell (7.6) thick with a 9 x 19 Part Designer pin-hole grid, a 14 wide USB slot in the bottom wall,
+  button windows in both side walls 70..125 up (GUESSED). A crossbar to a 32 x 64 pad on each of the two verticals on
+  one side (240 apart); six 3.8 holes per pad on the web pattern round channel hole 208 (pads cover channel z 176..240,
+  clear of the shelf and top brackets), 6-32 x 1/2 from outside, nuts inside the channel. Shown on the RIGHT side; the
+  part is symmetric. Plus-shaped, 272 x 160 x 24.6, so it fits the P1P bed turned 45 degrees (236 x 236). Printed back
+  face down (pin-hole cones on the bed), no supports.

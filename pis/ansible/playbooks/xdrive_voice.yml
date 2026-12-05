@@ -1,0 +1,10 @@
+---
+# Golem's voice agent (pis/ansible/roles/xdrive_voice, source pis/voice_agent/agent.py).
+#   ./pis/play.sh playbooks/xdrive_voice.yml --limit heimdall
+# Then the page's /voice/ route: ./pis/play.sh playbooks/golem_web.yml --limit heimdall
+- name: Voice agent
+  hosts: ros_nodes
+  become: true
+  roles:
+    - role: xdrive_voice
+      when: install_xdrive_voice | default(false)

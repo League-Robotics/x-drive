@@ -24,6 +24,23 @@ garage Wi-Fi address. The garage inventory still lists it; while it is on the
 robot, do not run the garage's wired play on it (that puts 192.168.5.144/23,
 the Wi-Fi's own subnet, back on the robot's cable).
 
+## Voice agent (since 2026-12-05)
+
+`xdrive-voice.service` on heimdall (role `xdrive_voice`, source
+[voice_agent/agent.py](voice_agent/agent.py)): Claude behind the phone app
+([../phone/README.md](../phone/README.md)). The phone hears "Hey Golem ..." and hands
+the conversation to it; it reads the robot and drives it (inside tags, under camera 7,
+points, turns, nudges, find myself, tour, stop) through Golem's page, and its log is the
+page's Voice tab (nginx `/voice/` -> 127.0.0.1:8095). The API key is
+`ANTHROPIC_API_KEY` in this repo's `.env`; `play.sh` passes it to the role, which
+writes `/etc/xdrive_voice.env` (root, 0600).
+
+```bash
+./pis/play.sh playbooks/xdrive_voice.yml --limit heimdall   # agent
+./pis/play.sh playbooks/golem_web.yml --limit heimdall      # page and /voice/ route
+curl http://192.168.4.100/voice/status
+```
+
 ## REV Hub
 
 thor drives the REV Expansion Hub (REV-31-1153) over its mini USB port. Every

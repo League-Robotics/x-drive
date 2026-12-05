@@ -7,6 +7,8 @@ working in:
   CAD, dated decisions.
 - [pis/README.md](pis/README.md): the Raspberry Pis, their network, Ansible.
 - [config/AGENTS.md](config/AGENTS.md): dotconfig environment files.
+- [phone/README.md](phone/README.md): the Android phone app (League XDrive): status,
+  voice, and the phone's audio API.
 
 ## REV Expansion Hub wiring
 
