@@ -2,7 +2,7 @@
 """Export the shop box model and its photo textures for the 3D map on Golem's page
 (pis/golem_web/www/shop3d/, deployed with the golem_web role).
 
-    uv run -q --with numpy --with opencv-contrib-python-headless pis/tools/shop3d_export.py [--tex pis/scratch/cab1203]
+    uv run -q --with numpy --with opencv-contrib-python-headless pis/tools/shop3d_export.py [--tex pis/scratch/cab1203 pis/scratch/yard_20261204/cab ...]
 
 Writes shop3d/model.json (shop frame: x north, y west, z up, m): the garage outline, the boxes
 (corners, height, kind, name) and the textured faces (image, four corners bottom left, bottom
@@ -22,16 +22,21 @@ OUT = HERE.parent / 'golem_web' / 'www' / 'shop3d'
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--tex', default=str(HERE.parent / 'scratch' / 'cab1203'), help='cabinet_photos.py OUT dir')
+    ap.add_argument('--tex', nargs='+', default=[str(HERE.parent / 'scratch' / 'cab1203'), str(HERE.parent / 'scratch' / 'yard_20261204' / 'cab')],
+                    help='cabinet_photos.py OUT dirs (inside, and the yard: --yard, 2026-12-04)')
     a = ap.parse_args()
     m = json.load(open(HERE.parent / 'slam' / 'shop_model' / 'model.json'))
+    keep = (OUT / 'robot.glb').read_bytes() if (OUT / 'robot.glb').exists() else None   # robot_glb.py's, not ours
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
+    if keep:
+        (OUT / 'robot.glb').write_bytes(keep)
     faces = []
-    fj = Path(a.tex) / 'tex' / 'faces.json'
-    for f in json.load(open(fj)) if fj.exists() else []:
-        img = cv2.imread(str(Path(a.tex) / 'tex' / f['img']))
+    texs = [(Path(t), f) for t in a.tex if (Path(t) / 'tex' / 'faces.json').exists()
+            for f in json.load(open(Path(t) / 'tex' / 'faces.json'))]
+    for tdir, f in texs:
+        img = cv2.imread(str(tdir / 'tex' / f['img']))
         if img is None:
             continue
         if img.shape[1] > 900:

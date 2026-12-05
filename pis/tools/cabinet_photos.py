@@ -12,6 +12,8 @@ plan     For each side face of each box of slam/shop_model/model.json inside the
          forward colour camera (Orbbec, slam/forwardcam_info.json) hold the whole face: 36 in. high
          and its full width. A face too long for the room gets the nearest standpoint that holds
          most of it ('cover' < 1). OUT/plan.json, OUT/plan.png (south up, west right).
+         --yard: the outside cabinets instead: boxes whose middle is north of the shop's north wall
+         (x > 2.6) or west of its west wall, seen from the patio strip YARD_FLOOR (Eric, 2026-12-04).
 shoot    Drives to each standpoint (navigator goto), turns square to the face, waits until still,
          saves OUT/<face>.jpg (/api/frame/color.jpg) and a line in OUT/shots.jsonl with the pose
          before and after the grab. Stops at 10.9 V. Re-running skips faces already shot.
@@ -25,10 +27,15 @@ from pathlib import Path
 import cv2, numpy as np
 
 HERE = Path(__file__).resolve().parent
+YARD = False
 SLAM = HERE.parent / 'slam'
 B = 'http://golem.home'
 H_BOX = 0.9144
 RES, GX0, GY0, GNX, GNY = 0.02, -4.5, -4.0, 450, 400        # planning raster: shop x -4.5..4.5, y -4..4
+# --yard: the patio north of the shop, between the north wall's outer face (2.667) and the cabinet row,
+# from the yard door to the brown cabinet at the west end (tag 4, y 10.64). Raster x -4.5..5.5, y -4..12.
+YARD_FLOOR = [(2.70, -0.5), (4.95, -0.5), (4.95, 11.3), (2.70, 11.3)]
+YARD_RASTER = (0.02, -4.5, -4.0, 500, 800)
 
 
 # ---------- camera ----------
@@ -71,7 +78,7 @@ def model():
 def raster(out, boxes):
     rc = lambda c: np.array([[(q[0] - GX0) / RES, (q[1] - GY0) / RES] for q in c]).round().astype(np.int32)
     free = np.zeros((GNY, GNX), np.uint8)
-    cv2.fillPoly(free, [rc(out)], 1)
+    cv2.fillPoly(free, [rc(YARD_FLOOR if YARD else out)], 1)
     owner = np.full((GNY, GNX), -1, np.int32)
     for b in boxes:
         m = np.zeros_like(free); cv2.fillPoly(m, [rc(b['c'])], 1)
@@ -147,7 +154,7 @@ def plan(a):
     keep = (rr % 5 == 0) & (cc % 5 == 0)                  # every 10 cm
     cand = np.stack([GX0 + (cc[keep] + 0.5) * RES, GY0 + (rr[keep] + 0.5) * RES], 1)
     for b in boxes:
-        if b['kind'] == 'wall' or not b['inside']:
+        if b['kind'] == 'wall' or (b['inside'] if YARD else not b['inside']):
             continue
         c = b['c']; ctr = c.mean(0)
         panels = []
@@ -206,7 +213,7 @@ def plan(a):
 
 def draw_plan(path, out, boxes, faces, shots=None):
     S, pad = 110, 60
-    xs, ys = (-4.3, 2.9), (-3.6, 3.2)
+    xs, ys = ((0.4, 5.2), (-1.0, 11.6)) if YARD else ((-4.3, 2.9), (-3.6, 3.2))
     W, Hh = int((ys[1] - ys[0]) * S) + 2 * pad, int((xs[1] - xs[0]) * S) + 2 * pad
     img = np.full((Hh, W, 3), 255, np.uint8)
     # south up, west right: row grows with north (x), column grows with west (y)... south at top: row = (x - xmin)
@@ -387,7 +394,12 @@ def main():
     ap.add_argument('--oblique', type=float, default=65, help='plan: most degrees off square to look at a face')
     ap.add_argument('--only', default='', help='shoot: these face ids only, shot again even if done (comma list)')
     ap.add_argument('--ppm', type=float, default=600, help='texture: pixels per metre')
+    ap.add_argument('--yard', action='store_true', help='plan: the outside cabinets, from the patio')
     a = ap.parse_args()
+    global YARD, RES, GX0, GY0, GNX, GNY
+    YARD = a.yard
+    if YARD:
+        RES, GX0, GY0, GNX, GNY = YARD_RASTER
     {'plan': plan, 'shoot': shoot, 'texture': texture}[a.cmd](a)
 
 

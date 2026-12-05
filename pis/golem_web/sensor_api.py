@@ -520,7 +520,14 @@ class Sensors:
                 return tf_matrix(self.buf.lookup_transform(ODOM, BASE, when).transform)
             except Exception:
                 self.nav_unsynced = getattr(self, 'nav_unsynced', 0) + 1
-        return self.tf(ODOM, BASE)
+        # The base sends no odometry while it stands idle, and after the buffer's 10 s the lookup
+        # fails: the navigator showed no pose and ignored /api/nav/fit until the robot moved
+        # (2026-12-04). Standing still, the last odometry is still where it is.
+        m = self.tf(ODOM, BASE)
+        if m is not None:
+            self.last_ob = m
+            return m
+        return getattr(self, 'last_ob', None)
 
     def _ceiling_loop(self):
         import urllib.request
@@ -597,8 +604,17 @@ class Sensors:
         prev = getattr(self, 'nav_prev', None)
         yaw_o = math.atan2(ob[1, 0], ob[0, 0]) if ob is not None else 0.0
         rate = abs(math.remainder(yaw_o - prev[1], 2 * math.pi)) / max(1e-3, now - prev[0]) if prev else 0.0
-        jumped = prev is not None and ob is not None and math.hypot(ob[0, 3] - prev[2], ob[1, 3] - prev[3]) > 0.4
-        self.nav_prev = (now, yaw_o, ob[0, 3] if ob is not None else 0.0, ob[1, 3] if ob is not None else 0.0)
+        # A restart of the drive node starts odometry again at (0, 0). A step of 0.4 m alone is not one:
+        # with vidar loaded (~7) ticks came over a second apart while driving at 0.3-0.45 m/s, and the
+        # pose was dropped on the patio again and again (2026-12-04 afternoon).
+        step = math.hypot(ob[0, 3] - prev[2], ob[1, 3] - prev[3]) if prev is not None and ob is not None else 0.0
+        jumped = step > 0.4 and (math.hypot(ob[0, 3], ob[1, 3]) < 0.3 or step > 0.4 + 0.8 * (now - prev[0]))
+        # A tick with no odometry keeps the last place: storing (0, 0) made the next tick look like a
+        # jump of the full distance from odometry's origin and dropped the pose on the patio (2026-12-04).
+        if ob is not None:
+            self.nav_prev = (now, yaw_o, ob[0, 3], ob[1, 3])
+        elif prev is not None:
+            self.nav_prev = (now, prev[1], prev[2], prev[3])
         if jumped:
             loc.O = None                       # the drive node restarted: odometry began again
         self.loc_n += 1

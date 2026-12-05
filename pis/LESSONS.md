@@ -138,6 +138,113 @@ pegboard door leaf is the west side of the gap, the tag 2 box the east side.
 - Saved maps: `tools/map_grab.py` (slam_toolbox's own savers fail on vidar); explore_map saves every
   few steps. A false lift resets SLAM, so save often.
 
+## Wet patio and outside poses (2026-12-04)
+
+- **Drips, not puddles** (Eric, later the same day): puddles are fine to drive through; keep the
+  robot out from under water dripping off roofs and awnings. Once the drips stop, ignore the wet.
+- Older note, superseded by the line above: **Eric: go around wet spots** (drips after rain). Find them in the forward camera (darker
+  patches, sky reflections) and place them with `scratch/yard_20261204/floorpix.py X Y TH u v ...`
+  (pixel -> shop floor from the pose and forwardcam_info.json; good to about 5 cm at 1 m, poor past
+  2 m: confirm from close). The floor camera (`/tags/frame.jpg`) shows wet concrete under the nose.
+  Seen 2026-12-04: by the yard door (x 2.79-3.05, y 0.25-0.70), a puddle on the joint line
+  (x 2.92-3.41, y 2.76-3.14) and a wet stretch around y 6.3-7.5 (puddle x 3.1-3.5, y 7.2-7.5).
+- **Past the joint-line puddle:** only about 0.45 m dry between it and the cabinet row. Face north
+  with the nose against the green cabinet and strafe at 0.45-0.55 m/s for 0.5 s; at about y 3.3
+  the cabinet's white base sticks out and catches the front-right wheel: back off 5 cm, then strafe on.
+- **Don't restart xdrive-base outside.** It resets odometry, and SLAM jumps (0.4 m at the restart,
+  and back again once it re-matches), which the 'follow SLAM' pose copies. Fix: measure the
+  wall's foot (x 2.667) with floorpix and tag 3 (`scratch/yard_20261204/tagcheck.py`), fit,
+  and re-tie the anchor so the current SLAM pose maps to it
+  (`scratch/yard_20261204/reanchor.py X Y TH`). Tag 3 within 4 cm after that.
+- SLAM still drifts about 0.4 m along the patio and back; at the door the jambs in the lidar
+  showed it. Read the pose off the jambs before the last burst in.
+- **Going out, the west jamb snags the left side** (2026-12-04). A goto from the shop to the
+  patio turned west while still in the doorway (x 2.82): the drive said `stuck`, velocity
+  commands made 40 mm of error and no motion, and a push forward only pivoted it 15 degrees
+  left. Lidar showed the jamb 0.30 m off the left side (radius 0.24). Fix: strafe right (north
+  and east, the open side) 0.4 m/s for 0.8 s, re-fit, then goto again. Go straight out to
+  x 3.2 before turning west.
+- **Drive state `stuck` stays until the next goal.** base_node sets it when a goal gives up
+  ("driven 2.5 s without moving"); stopping the navigator leaves it showing. The base still
+  takes velocity bursts and new gotos: test with a short burst before treating it as stuck.
+- **Coming back in** (2026-12-04): goto (3.25, 0.5), turn south, centre in the gap the lidar
+  sees (something stands in the west half of the doorway, about y 0.55-1.15 at x 2.70), burst
+  0.3 m/s forward, fit off tag 5 (on the shelf, shop -1.318, -0.016), then goto inside.
+- **Outside cabinets in the 3D model:** `cabinet_photos.py plan OUT --yard --panel 1.0 --clear 0.40`
+  plans standpoints on the patio for Eric's yard boxes; `shoot`, `texture` as inside;
+  `scratch/yard_20261204/shoot_here.py OUT FACE...` shoots planned faces from where the robot
+  stands (to keep off wet floor); `shop3d_export.py --tex DIR DIR` takes several texture sets.
+- **Photos must be square-on, not placed by pose** (Eric 2026-12-04: pose-placed photos were
+  "terrible", half black, the tag 4 cabinet missed). `pis/tools/yard_faces.py`:
+  `loc` (fit the raw scan to the model's outlines; y from tags 3/4, crosswise faces or the brown
+  cabinet's range, never from the long faces, which let it slide along the patio), `face OUT FID
+  [--dist --shift]` (go, square up on the fit heading with slow 0.2 rad/s velocity turns and
+  strafes, refuse to shoot unsquared), `cut` (texture from the measured face ends, edge-snapped,
+  border replicated: no black), `faces` (texture set for shop3d_export).
+- **SLAM outside runs short along the patio**: up to 1.25 m at y 8.8. Fix y from tag 4 or the
+  brown cabinet's range straight west (its east face: tape 10.64 at the tag, Eric's box 10.43).
+- **Two frames:** north of x 2.55 the navigator follows SLAM through the anchor; south of it, its
+  own fit. A correction must go to both (`/api/grid/anchor` and `/api/nav/fit {x,y,rot}`).
+- The navigator can't plan into the bench area south of the patio line (x < 2.7, y 5-7) or into
+  the gate recess; if the robot ends up there, get it out with `xdq vel` bursts. After the bursts
+  its pose was frozen and `/api/nav/fit` with rot did nothing; it came back after a small
+  velocity turn (odometry moving again). ICP from a stale navigator pose fits a wrong place:
+  start from dead reckoning (odometry deltas) instead.
+- **Pose dropped on the patio (fixed 2026-12-04, sensor_api.py):** one tick without odometry stored
+  (0, 0) as the last place, so the next tick looked like a >0.4 m jump ("drive node restarted") and
+  the navigator dropped its pose. Out on the patio odometry is ~6 m from its origin, so any TF miss
+  did it. The sensor API runs on **vidar** (`play.sh playbooks/golem_web.yml --limit vidar`).
+- After a sensor-API restart it has no odometry until the base moves: `/api/nav/fit {x,y,rot}` is
+  taken but no pose shows until a small `xdq vel` turn. Then `/api/nav/fit {"hold":true}` and re-tie
+  the anchor (`scratch/yard_20261204/setpose` style: `reanchor` + fit).
+- In front of the green b03 row the lidar (0.31 m) looks under the cabinets and the fit slides along
+  the row; `square_up` now strafes at most 0.15 m a step and 0.45 m in all.
+- **Don't count lidar outside with a drifting pose.** Re-anchoring with `count_from_x 2.65` painted
+  walls across the patio's grid and the navigator could not plan ("could not get to", clearance
+  under 0.24 m). `yard_faces` now anchors with `count_from_x 99` (count nothing); the patio's
+  counts were cleared with `POST /api/grid/clear?what=outside` (x >= 2.70; the old grid is kept as
+  grid_before_clear_*.npz in the grid dir on vidar). The nav map: `/api/nav/base.png`.
+- **SLAM following outside ('hold') jumped 1 m** and put the robot inside the b03 cabinets: turned
+  off (`/api/nav/fit {"hold":false}`); odometry plus `yard_faces loc` fixes did better.
+- Check every shot by eye before it goes in: a reshoot overwrites `sq/FID.*`, and a bad pose
+  overwrote the good brown-cabinet shot with the yellow tarp next to it.
+- Box 19 (x 0.81-1.52) hides the south end of the brown cabinet's face; shoot it whole from
+  (3.03, 8.13): `face OUT b04_3_p --dist 2.1 --shift -0.12`.
+  Better: `scratch/yard_20261204/brown_servo.py OUT` squares up by the lidar line ahead and tag 4's
+  sideways offset alone, no map pose (2026-12-04 afternoon: 0.6 deg, 1.95 m, first try).
+- **The patio pose can be badly wrong with nothing to show it** (2026-12-04 afternoon): after a
+  5 m goto the navigator was 1 m off along the patio and once 180 deg off in heading, and its pose
+  sometimes stopped following odometry (robot moved, pose did not; later `None`). Suspect
+  `odom_at` handing back the stale `last_ob` while transform lookups fail (vidar load ~7), then the
+  0.4 m 'jump' check dropping the pose. Before each face, fix the pose from tags:
+  `scratch/yard_20261204/tagpose.py [h HEADING] [--set]` (two of tags 2/3/4 in view: a rigid fit,
+  4.6 cm residual; one tag needs the heading). Check the photo against what should be there.
+- **The lidar sees nothing straight ahead under the b03 cabinets**: `square_up`'s camera range reads
+  `none`, the distance step never fires, and the shot comes from wherever the ICP thinks. Back off
+  with `xdq vel -- -0.45 0 0 0.55` (slower bursts stall) and use `--nogo`.
+- Near the wall (b07, y 2.9-3.5) the guard keeps it from backing past 0.6 m from the face: shoot
+  there with `--dist 0.6 --nogo`.
+- **Eric's box b02 (y 3.54-5.23) is the green panel (b02_0_0) plus a trash can under a small table
+  (b02_0_1)**, not one cabinet.
+- After the battery swap vidar was slow to come up (several minutes, no network at all), then fine.
+- **Odometry under-reads strafes on the patio badly**: 7 strafe bursts moved 1.4 m and odometry
+  said 0.5 m; forward bursts were off too. After any burst run, re-fit: a local ICP sweep
+  (x +-0.3, y +-0.4, heading +-20 deg around the guess, best of `Y.icp`) gave 4 cm rms fits in the
+  yard; check the answer against the photo (what should be left and right).
+- **The navigator runs seconds behind on vidar** (load ~6: the camera driver ~180 %, the sensor API
+  ~115 % of 4 cores): a pose set by `/api/nav/fit` showed up 5-8 s later, and a second set sent
+  from a stale reading put it back where it had been. Wait ~8 s after moves and sets before reading.
+  Frames from `/api/frame/color.jpg` can be stale by a second or more after a turn.
+- The 0.4 m 'odometry jumped' check in `sensor_api.py` dropped the pose whenever nav ticks were
+  slow; now it needs the odometry back near (0, 0) (a real restart) or a step faster than 0.8 m/s.
+- **The yard boxes south of the patio** (cyan 15, 19, 20, 24: Eric's boxes 1, 5, 6, 10) are shot
+  from the patio's south edge looking south: `scratch/yard_20261204/plan_more.py` plans them (and
+  box 22's passage face) and merges their ids into `cab/plan.json`. Their side faces are in lanes
+  ~0.95 m wide (camera ~0.3 m off): not square-shootable. Box 22's south face is in a 0.8 m passage
+  east of the yard door: same. Box 19 (crate bench) is not straight: `--ang-tol 3`.
+- When a face's outline sits off the real face (pose off sideways, or Eric's box offset),
+  `scratch/yard_20261204/recut.py OUT FID DX DY` re-cuts with the saved pose shifted.
+
 ## How Eric wants it done
 
 - Keep driving until the battery is done; fix stalls yourself; ask only for physical help.

@@ -101,6 +101,7 @@
 
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
+<script src="lib/GLTFLoader.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -222,7 +223,7 @@ const ROBOT = {
   rail: [0.288, 0.048], rail_y: 0.095,          // two U-channels along the robot, 238 over their outsides
   flat: [0.048, 0.240], flat_x: 0.120,          // a flat across each end
   arm: [0.120, 0.15394],                        // where each wheel arm starts (the bent plate's bend)
-  wheel: [0.1772, 0.2112], wheel_d: 0.089, wheel_w: 0.038,   // wheel centre; axle at 45 degrees
+  wheel: [0.1772, 0.2112], wheel_d: 0.089, wheel_w: 0.038,   // wheel centre; axle along the 45 degree arm (frame.scad, photo 084000)
   top: [0.273, 0.308],                          // top plate (dashed)
 };
 function fit(canvas) {
@@ -412,7 +413,7 @@ for (const b of document.querySelectorAll('nav button.tab')) b.addEventListener(
 addEventListener('resize', drawNav);
 
 // ── 3D map: the shop box model (tools/shop_model.py, photos from tools/cabinet_photos.py, exported
-// by tools/shop3d_export.py to shop3d/), the robot as a simple model, and the navigator's live view.
+// by tools/shop3d_export.py to shop3d/), the robot (tools/robot_glb.py), and the navigator's live view.
 // Three.js world = shop frame: x north, y west, z up, metres. Opens looking south (south at the top).
 const V3 = {};
 function show3d() {
@@ -422,32 +423,43 @@ function show3d() {
   if (on) init3d();
 }
 function robot3d() {
-  // Rough shapes at the right size: the chassis and wheels from ROBOT, heights estimated (lidar
-  // scan plane 0.31 m, forward camera 0.10 m, tag hat on the deck above the lidar).
+  // The robot mock-up from design/assembly/frame.scad with the lidar pavilion and the tag hat on
+  // top (tools/robot_glb.py -> shop3d/robot.glb, already in the base frame: x forward, y left, z up,
+  // metres, origin at the centre of rotation on the floor), tag 62 on the hat's top face. The
+  // forward camera is not in the CAD, so it is drawn here. If the GLB does not load, rough boxes.
   const g = new THREE.Group(), M = (c, o) => new THREE.MeshLambertMaterial(Object.assign({color: c}, o || {}));
   const box = (lx, ly, lz, x, y, z, mat, rz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(lx, ly, lz), mat); m.position.set(x, y, z); if (rz) m.rotation.z = rz; g.add(m); return m; };
-  const alu = M('#b9c0cc'), dark = M('#2a2d33'), red = M('#ec6a5e');
-  for (const sy of [-1, 1]) box(ROBOT.rail[0], ROBOT.rail[1], 0.04, 0, sy * ROBOT.rail_y, 0.06, alu);
-  for (const sx of [-1, 1]) box(ROBOT.flat[0], ROBOT.flat[1], 0.006, sx * ROBOT.flat_x, 0, 0.083, alu);
-  box(ROBOT.top[0], ROBOT.top[1], 0.006, 0, 0, 0.125, red);                         // top plate
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-    const ang = Math.atan2(sy, sx), wx = sx * ROBOT.wheel[0], wy = sy * ROBOT.wheel[1];
-    const ax = sx * ROBOT.arm[0], ay = sy * ROBOT.arm[1];
-    const arm = box(Math.hypot(wx - ax, wy - ay) + 0.02, 0.03, 0.006, (ax + wx) / 2, (ay + wy) / 2, 0.075, alu, ang);
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheel_d / 2, ROBOT.wheel_d / 2, ROBOT.wheel_w, 20), M('#e5b454'));
-    w.rotation.z = ang; w.position.set(wx, wy, ROBOT.wheel_d / 2); g.add(w);         // axle along the arm
-  }
-  box(0.04, 0.12, 0.03, 0.19, 0.014, 0.102, dark);                                    // forward 3D camera
+  const dark = M('#2a2d33');
+  box(0.04, 0.12, 0.03, 0.19, 0.014, 0.102, dark);                                    // forward 3D camera (vidar)
   const cone = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 12), M('#6ea8fe'));   // which way is forward
   cone.rotation.z = -Math.PI / 2; cone.position.set(0.25, 0.014, 0.102); g.add(cone);
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) box(0.012, 0.012, 0.14, sx * 0.055, sy * 0.055, 0.2, M('#d6d9de'));  // pavilion legs
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.06, 28), dark);
-  lid.rotation.x = Math.PI / 2; lid.position.set(0, 0, 0.30); g.add(lid);           // lidar
-  box(0.1, 0.1, 0.006, 0, 0, 0.355, M('#d6d9de'));                                    // deck
   const tex = new THREE.TextureLoader().load('shop3d/tag62.png'); tex.encoding = THREE.sRGBEncoding; tex.magFilter = THREE.NearestFilter;
-  const hat = box(0.0716, 0.0716, 0.0015, 0, 0, 0.359, new THREE.MeshBasicMaterial({map: tex}));
-  hat.material = [M('#ffffff'), M('#ffffff'), M('#ffffff'), M('#ffffff'), new THREE.MeshBasicMaterial({map: tex}), M('#ffffff')];
-  hat.rotation.z = -Math.PI / 2;
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.0716, 0.0716), new THREE.MeshBasicMaterial({map: tex}));
+  tag.rotation.z = -Math.PI / 2; tag.position.z = 0.4335; g.add(tag);                // tag hat top, 433 mm (CAD)
+  const boxes = () => {                                                              // fallback: rough shapes from ROBOT
+    const alu = M('#b9c0cc'), red = M('#ec6a5e');
+    for (const sy of [-1, 1]) box(ROBOT.rail[0], ROBOT.rail[1], 0.048, 0, sy * ROBOT.rail_y, 0.0445, alu);
+    for (const sx of [-1, 1]) box(ROBOT.flat[0], ROBOT.flat[1], 0.0025, sx * ROBOT.flat_x, 0, 0.0705, alu);
+    box(ROBOT.top[0], ROBOT.top[1], 0.0032, 0, 0, 0.36, red);                       // top plate
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      box(0.032, 0.032, 0.288, sx * 0.120, sy * 0.1403, 0.215, alu);                // verticals
+      const ang = Math.atan2(sy, sx), wx = sx * ROBOT.wheel[0], wy = sy * ROBOT.wheel[1];
+      const ax = sx * ROBOT.arm[0], ay = sy * ROBOT.arm[1];
+      box(Math.hypot(wx - ax, wy - ay) + 0.02, 0.03, 0.0025, (ax + wx) / 2, (ay + wy) / 2, 0.065, alu, ang);
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(ROBOT.wheel_d / 2, ROBOT.wheel_d / 2, ROBOT.wheel_w, 20), M('#e5b454'));
+      w.rotation.z = ang - Math.PI / 2; w.position.set(wx, wy, ROBOT.wheel_d / 2); g.add(w);   // axle along the arm
+    }
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) box(0.012, 0.012, 0.045, sx * 0.03, sy * 0.03, 0.403, M('#e3a33a'));  // pavilion legs
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.041, 28), dark);
+    lid.rotation.x = Math.PI / 2; lid.position.set(0, 0, 0.398); g.add(lid);         // lidar, scan plane 0.407
+    box(0.0716, 0.0716, 0.009, 0, 0, 0.428, M('#ffffff'));                          // deck and tag hat
+  };
+  if (!THREE.GLTFLoader) boxes();
+  else new THREE.GLTFLoader().load('shop3d/robot.glb', gl => {
+    g.add(gl.scene);
+    const hat = gl.scene.getObjectByName('tag_hat');
+    if (hat) tag.position.z = new THREE.Box3().setFromObject(hat).max.z + 0.0005;
+  }, undefined, e => { console.warn('robot.glb:', e); boxes(); });
   return g;
 }
 async function init3d() {

@@ -163,6 +163,21 @@ class GridMap:
         return buf.getvalue()
 
     def clear(self, what='all'):
+        if what.startswith('outside'):
+            # lidar counts north of the shop's north wall only (what=outside or outside:X for x >= X).
+            # Counting outside while the pose drifted painted walls across the patio and the navigator
+            # could not plan there (2026-12-04). The saved grid is copied first, to put back by hand.
+            x = float(what.partition(':')[2] or 2.70)
+            src = os.path.join(self.dir, 'grid.npz')
+            if os.path.exists(src):
+                import shutil
+                shutil.copy(src, os.path.join(self.dir, 'grid_before_clear_%d.npz' % int(time.time())))
+            ix = max(0, int(np.floor((x - X0) / RES2)))
+            with self.lock:
+                self.lidar_hit[:, ix:] = 0; self.lidar_pass[:, ix:] = 0
+                self.stats['changed'] = time.time()
+            self.save()
+            return
         with self.lock:
             if what in ('all', 'lidar'):
                 self.lidar_hit[:] = 0; self.lidar_pass[:] = 0
