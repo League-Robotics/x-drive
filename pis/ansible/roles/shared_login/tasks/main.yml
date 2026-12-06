@@ -1,0 +1,32 @@
+---
+- name: Shared account
+  ansible.builtin.user:
+    name: "{{ shared_login_user }}"
+    shell: /bin/bash
+    groups: "{{ shared_login_groups }}"
+    append: true
+    password: "!"                # key only
+    comment: "Shared login for students and their agents (robot-garage wiki /robots/x-drive/access)"
+
+- name: Its keys (exactly these)
+  ansible.posix.authorized_key:
+    user: "{{ shared_login_user }}"
+    key: "{{ shared_login_keys | join('\n') }}"
+    exclusive: true
+
+- name: Passwordless sudo
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/90-{{ shared_login_user }}"
+    content: "{{ shared_login_user }} ALL=(ALL) NOPASSWD:ALL\n"
+    mode: "0440"
+    validate: "visudo -cf %s"
+  when: shared_login_sudo | bool
+
+- name: ROS in its shell
+  ansible.builtin.blockinfile:
+    path: "/home/{{ shared_login_user }}/.bashrc"
+    marker: "# {mark} shared_login: ROS"
+    block: |
+      [ -f /opt/ros/kilted/setup.bash ] && source /opt/ros/kilted/setup.bash
+      export ROS_DOMAIN_ID=42
+      echo "Golem ($(hostname)). Read the wiki first: http://robot-garage.home/robots/x-drive"

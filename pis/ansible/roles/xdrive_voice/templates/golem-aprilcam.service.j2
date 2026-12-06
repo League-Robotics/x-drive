@@ -1,0 +1,15 @@
+# Managed by Ansible (x-drive pis/ansible/roles/xdrive_voice).
+[Unit]
+Description=AprilCam for Golem's voice agent: tags and frames from the garage's AprilCam daemons, asked directly
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={{ xdrive_voice_user }}
+ExecStart={{ xdrive_voice_aprilcam_python }} {{ xdrive_voice_dir }}/aprilcam_look.py serve {{ xdrive_voice_aprilcam_listen }}
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

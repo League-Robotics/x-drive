@@ -1,0 +1,9 @@
+---
+# Which Pis are up, and their power flags (pis/ansible/roles/golem_health, source in pis/golem_health).
+#   ./pis/play.sh playbooks/golem_health.yml
+# The page shows it through heimdall's nginx (/health.json, role golem_web): run golem_web on heimdall too.
+- name: Robot health
+  hosts: raspberry_pis
+  become: true
+  roles:
+    - golem_health

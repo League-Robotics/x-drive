@@ -41,6 +41,36 @@ writes `/etc/xdrive_voice.env` (root, 0600).
 curl http://192.168.4.100/voice/status
 ```
 
+## Robot health (since 2026-12-05)
+
+Role `golem_health` (`./pis/play.sh playbooks/golem_health.yml`, source [golem_health/](golem_health/)).
+Every Pi runs `golem-beacon.service`: every 5 s it sends heimdall (10.77.0.155:8097, UDP, wired)
+its uptime and power flags (`vcgencmd get_throttled`), and logs any change of the flags to its
+own journal. heimdall's `golem-health.service` counts a Pi as down after 15 s without a beacon,
+checks vidar's sensor API and thor's drive status, serves `http://golem.home/health.json`, and
+appends every change to `/var/log/golem_health.jsonl`. The page shows a banner from it (red: a
+Pi or a service is down; orange: under-voltage since boot).
+
+Why: "the lidar is not running" turned out to be vidar off the network (2026-12-05: its boot
+log ended with no shutdown, i.e. power lost or hard reset; it rebooted at least twice that
+evening). The first hour of the health log caught heimdall going under-voltage twice on a
+battery reading 11.5 V.
+
+AprilCam's own installer had put `aprilcam-bridge@0` and `@1` on vidar (libcamera to
+v4l2loopback, for CSI cameras vidar no longer has); they restarted every 2 s. Disabled and
+stopped 2026-12-05 (Eric: the AprilCam bridge is to be done another way). `aprilcamd` still runs.
+
+## Shared student login (since 2026-12-05)
+
+Role `shared_login` (`./pis/play.sh playbooks/shared_login.yml`): account `student` on all three
+Pis, passwordless sudo, key only. The key is published on purpose (Eric: the robot does not have
+to be secure; students' agents must get onto all three Pis and change them): private half and
+instructions on the Robot Garage wiki, `http://robot-garage.home/robots/x-drive/access`. Only the
+public half is in this repo (`roles/shared_login/defaults/main.yml`); the repo is public, so keep
+it that way. The robot's own plays run with it:
+`ANSIBLE_PRIVATE_KEY_FILE=~/.ssh/golem_shared ansible-playbook -u student playbooks/golem_web.yml`.
+To revoke, change `shared_login_keys` and run the play.
+
 ## REV Hub
 
 thor drives the REV Expansion Hub (REV-31-1153) over its mini USB port. Every
@@ -576,6 +606,9 @@ heimdall's web_video_server shows any image topic on the ROS domain:
 
 ## Change log
 
+- 2026-12-05 (night): **robot health and a shared login.** `golem_health` (beacons, `/health.json`,
+  page banner); `aprilcam-bridge@0/1` disabled on vidar; `shared_login` (`student` + published key,
+  wiki `/robots/x-drive/access`). See the sections above.
 - 2026-12-03 (night): **photo-textured shop model.** `tools/cabinet_photos.py` plans one standpoint
   per cabinet face (open floor, line of sight, up to 65 deg off square; faces over 1.8 m split into
   panels), drives there, shoots the 3D camera's colour frame, and warps each face out of its own photo

@@ -75,3 +75,6 @@ xdrive_base_lift_hook: "http://10.77.0.144:8081/api/map/reset"
 # DDS on the wired network only (role ros_wired). Drive node stays UDP-only, as before.
 ros_wired_shm: false
 ros_wired_units: [xdrive-base, motion-control]
+
+# The voice phone is plugged into this Pi (role phone_link, 2026-12-05).
+install_phone_link: true

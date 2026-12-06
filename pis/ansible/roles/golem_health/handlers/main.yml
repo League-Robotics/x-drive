@@ -1,0 +1,6 @@
+---
+- name: Restart golem-beacon
+  ansible.builtin.systemd: {name: golem-beacon.service, state: restarted, daemon_reload: true}
+
+- name: Restart golem-health
+  ansible.builtin.systemd: {name: golem-health.service, state: restarted, daemon_reload: true}

@@ -1,0 +1,31 @@
+---
+- name: adb and socat
+  ansible.builtin.apt:
+    name: [adb, socat]
+    state: present
+
+- name: Directory
+  ansible.builtin.file: {path: "{{ phone_link_dir }}", state: directory, mode: "0755"}
+
+- name: Link script
+  ansible.builtin.copy:
+    src: phone_link.sh
+    dest: "{{ phone_link_dir }}/phone_link.sh"
+    mode: "0755"
+  notify: Restart phone link
+
+- name: Services
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [golem-phone-adb.service, golem-phone-net.service]
+  notify: Restart phone link
+
+- name: Services on
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: [golem-phone-adb.service, golem-phone-net.service]

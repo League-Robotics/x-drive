@@ -1,0 +1,12 @@
+---
+# shared_login: one account on every Pi of the robot for students and their agents,
+# reached with a key that is published on purpose (Eric, 2026-12-05: the robot does not
+# have to be secure; students' agents must get onto all three Pis and change them).
+# Private key and instructions: Robot Garage wiki, /robots/x-drive/access
+# (attachment golem_shared). Never put the fleet's ansible key in its place.
+# To revoke: change shared_login_keys and run the play; the old key is removed.
+shared_login_user: student
+shared_login_sudo: true          # NOPASSWD sudo: they need to change the machines
+shared_login_groups: [sudo, adm, dialout, video, plugdev, systemd-journal]
+shared_login_keys:
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGDk4cYwZhs6bdGuogXKLZAXBlk4C1OtV9yHZDooLrkS golem-shared-student-key 2026-12-05"

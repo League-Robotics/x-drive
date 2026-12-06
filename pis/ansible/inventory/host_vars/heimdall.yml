@@ -53,3 +53,6 @@ golem_web_tags: true
 # app, its log at /voice/ for the page's Voice tab.
 install_xdrive_voice: true
 golem_web_voice_upstream: 127.0.0.1:8095
+
+# Robot health (pis/ansible/roles/golem_health): collects every Pi's beacon, serves /health.json.
+golem_health_front: true

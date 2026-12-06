@@ -1,0 +1,11 @@
+---
+# phone_link: the voice phone (League XDrive app) plugged into this Pi's USB (thor, 2026-12-05).
+# It charges from the Pi; adb forwards the app's audio API (port 8090) to this Pi, and socat puts it
+# on the robot's wired network, so the voice agent on heimdall reaches the phone without Wi-Fi.
+# The phone still needs Wi-Fi for Google speech recognition and to read Golem's page.
+# First time: the phone asks "Allow USB debugging?" for this Pi: tick "Always allow" and tap Allow.
+install_phone_link: false
+phone_link_dir: /opt/golem_phone
+phone_link_port: 8090
+phone_link_bind: "{{ wired_ip4 | default('127.0.0.1') }}"
+phone_link_app: org.jointheleague.xdrive/.MainActivity

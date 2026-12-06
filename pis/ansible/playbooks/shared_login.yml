@@ -1,0 +1,8 @@
+---
+# The shared student login on every Pi of the robot (pis/ansible/roles/shared_login).
+#   ./pis/play.sh playbooks/shared_login.yml
+- name: Shared student login
+  hosts: raspberry_pis
+  become: true
+  roles:
+    - shared_login

@@ -245,6 +245,23 @@ pegboard door leaf is the west side of the gap, the tag 2 box the east side.
 - When a face's outline sits off the real face (pose off sideways, or Eric's box offset),
   `scratch/yard_20261204/recut.py OUT FID DX DY` re-cuts with the saved pose shifted.
 
+## Back in through the yard door (2026-12-05)
+
+- **The doorway looks shut from the west side.** From the patio west of the door (y over 0.5) the
+  camera sees only the pegboard leaf, coplanar with the wall, hinge and caster: it is the fixed
+  west side of the gap, not a closed door. Look from in front of the gap (y about 0), where the
+  lit shop shows between the tag 2 box and the leaf, before saying the door is shut.
+- What worked: goto (3.35, -0.12), face 180, then check alignment in the robot's own frame from
+  `/api/state` `scan` (base_link): jambs at +0.47 / -0.54 m, 0.6 to 1.0 m ahead, nothing in the
+  path. One `xdq vel -- 0.3 0 0 4` went straight in, no guard stop. `/api/nav/fit {"x":2.0,"y":-0.05}`
+  gave score 1.4 in the doorway; a goto to (1.3, -0.05) brought it to 2.4.
+- The voice agent will not do this (its INSIDE limits; 'not by voice'), and the planner says 'no
+  clear way' through the door: it needs an agent with the burst.
+- On the way to tag 7 the planner went along the south aisle (x about -2.2) hugging the drawer
+  cabinet's south face (0.20 m to it) and gave up with 'no grip' at (-2.2, -1.6). Strafing 5 cm
+  off it and a goto to (-2.35, 1.65) went through. Tag 7 is seen from there facing 180; the desk
+  chair stands in front of it.
+
 ## How Eric wants it done
 
 - Keep driving until the battery is done; fix stalls yourself; ask only for physical help.

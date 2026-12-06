@@ -4,3 +4,9 @@
     name: xdrive-voice
     state: restarted
     daemon_reload: true
+
+- name: Restart golem-aprilcam
+  ansible.builtin.systemd:
+    name: golem-aprilcam
+    state: restarted
+    daemon_reload: true

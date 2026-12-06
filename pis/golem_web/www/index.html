@@ -62,9 +62,13 @@
   #voice .vt { color:#777; }
   #voice .heard .vx, #voice .think .vx, #voice .said .vx { font-weight:bold; }
   #voice .session { margin:14px 0 4px; color:#66bb6a; }
+  #health { display:none; background:#b71c1c; color:#fff; padding:8px 14px; font-weight:bold; }
+  #health.warn { background:#e65100; }
+  #health small { font-weight:normal; opacity:.85; margin-left:1ch; }
 </style>
 </head>
 <body>
+<div id="health"></div>
 <header>
   <h1>Golem</h1>
   <div class="chip"><b>drive</b><span id="c-state">–</span></div>
@@ -214,6 +218,26 @@ async function pollDrive() {
       setChip('c-imu', drive.imu.otos_minus_hub_deg.toFixed(1) + '°', Math.abs(drive.imu.drifting_apart_deg_s) > 0.15 ? 'warn' : '');
     } catch (e) { drive = null; setChip('c-state', 'drive node not reporting', 'bad'); }
     await sleep(500);
+  }
+}
+// Which Pis are up, and their power flags (golem-health on heimdall, /health.json).
+async function pollHealth() {
+  for (;;) {
+    const box = $('health');
+    try {
+      const h = await (await fetch('/health.json', {cache: 'no-store'})).json();
+      const down = Object.values(h.hosts).some(x => x.up === false);
+      const since = Object.entries(h.hosts).filter(([, x]) => x.up && x.flags.some(f => /under-voltage/.test(f))).map(([n]) => n);
+      const lines = h.problems.slice();
+      if (since.length && !lines.some(l => /under-voltage/.test(l))) lines.push('under-voltage since boot on ' + since.join(', '));
+      box.innerHTML = lines.map(l => l.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]))).join('<br>') +
+        (lines.length ? '<small>(/health.json)</small>' : '');
+      box.className = h.problems.length ? '' : 'warn';
+      box.style.display = lines.length ? 'block' : 'none';
+    } catch (e) {
+      box.textContent = 'health check on heimdall not answering'; box.className = 'warn'; box.style.display = 'block';
+    }
+    await sleep(2000);
   }
 }
 async function pollState() {
@@ -766,7 +790,7 @@ async function pollVoice() {
 }
 $('v-detail').onchange = drawVoice; $('v-debug').onchange = drawVoice;
 
-setTab([...document.querySelectorAll('nav button.tab')].some(b => b.dataset.tab === location.hash.slice(1)) ? location.hash.slice(1) : 'drive'); pollDrive(); pollState(); pollCloud(); pollNav();
+setTab([...document.querySelectorAll('nav button.tab')].some(b => b.dataset.tab === location.hash.slice(1)) ? location.hash.slice(1) : 'drive'); pollDrive(); pollState(); pollCloud(); pollNav(); pollHealth();
 </script>
 </body>
 </html>

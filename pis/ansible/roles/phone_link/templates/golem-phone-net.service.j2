@@ -1,0 +1,13 @@
+# Managed by Ansible (x-drive pis/ansible/roles/phone_link).
+[Unit]
+Description=Voice phone's audio API on the robot's wired network ({{ phone_link_bind }}:{{ phone_link_port }})
+After=network-online.target golem-phone-adb.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/socat TCP-LISTEN:{{ phone_link_port }},bind={{ phone_link_bind }},fork,reuseaddr TCP:127.0.0.1:{{ phone_link_port }}
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

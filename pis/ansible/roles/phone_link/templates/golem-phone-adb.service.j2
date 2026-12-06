@@ -1,0 +1,13 @@
+# Managed by Ansible (x-drive pis/ansible/roles/phone_link).
+[Unit]
+Description=Voice phone over USB: adb forward of its audio API
+After=network.target
+
+[Service]
+ExecStart={{ phone_link_dir }}/phone_link.sh {{ phone_link_port }} {{ phone_link_app }}
+Restart=always
+RestartSec=5
+Environment=HOME=/root
+
+[Install]
+WantedBy=multi-user.target

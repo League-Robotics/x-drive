@@ -3,9 +3,14 @@ install_xdrive_voice: false
 xdrive_voice_dir: /opt/xdrive_voice
 xdrive_voice_user: "{{ ansible_managed_user | default('ansible') }}"
 xdrive_voice_listen: 127.0.0.1:8095          # nginx on this Pi proxies /voice/ here (golem_web_voice_upstream)
-xdrive_voice_phone: http://192.168.5.235:8090  # first guess; the phone says where it is every 10 s (POST /voice/hello)
+xdrive_voice_phone: http://10.77.0.156:8090   # the phone over USB on thor (role phone_link); its Wi-Fi address (hello) is the fallback
+xdrive_voice_phone_alt: http://192.168.5.235:8090  # the phone's Wi-Fi address (DHCP; the phone's hello corrects it)
 xdrive_voice_robot: http://127.0.0.1         # Golem's page, through this Pi's own nginx
 xdrive_voice_effort: low
 xdrive_voice_name: claude
 # The API key: ANTHROPIC_API_KEY in the environment of ansible-playbook (play.sh reads it from the repo's .env).
 xdrive_voice_api_key: "{{ lookup('env', 'ANTHROPIC_API_KEY') }}"
+# AprilCam, asked directly (pis/voice_agent/aprilcam_look.py serve): runs with AprilCam's own Python,
+# installed on this Pi by AprilCam (its daemon here is disabled; only the client is used).
+xdrive_voice_aprilcam_python: /var/lib/aprilcam/.local/share/pipx/venvs/aprilcam/bin/python
+xdrive_voice_aprilcam_listen: 127.0.0.1:8099

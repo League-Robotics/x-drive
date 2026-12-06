@@ -1,0 +1,15 @@
+---
+# golem_health: is every Pi on the robot up, and is its power good?
+#   every Pi:               golem-beacon.service (pis/golem_health/beacon.py) sends the front its
+#                           uptime and power flags over the wired network, and logs flag changes
+#                           to its own journal.
+#   golem_health_front: true (heimdall) golem-health.service (pis/golem_health/health.py) collects
+#                           them, checks vidar's sensor API and thor's drive status, and serves
+#                           /health.json (nginx, role golem_web); events in golem_health_log.
+golem_health_front: false
+golem_health_dir: /opt/golem_health
+golem_health_to: "10.77.0.155:8097"      # heimdall's wired address
+golem_health_every: 5
+golem_health_udp: "0.0.0.0:8097"
+golem_health_http: "127.0.0.1:8098"
+golem_health_log: /var/log/golem_health.jsonl

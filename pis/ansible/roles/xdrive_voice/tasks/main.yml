@@ -35,6 +35,28 @@
     - { src: "{{ playbook_dir }}/../../slam/ceiling_tags.json", dest: ceiling_tags.json }
   notify: Restart xdrive-voice
 
+- name: AprilCam, asked directly (no relay)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../voice_agent/aprilcam_look.py"
+    dest: "{{ xdrive_voice_dir }}/aprilcam_look.py"
+    owner: "{{ xdrive_voice_user }}"
+    mode: "0644"
+  notify: Restart golem-aprilcam
+
+- name: AprilCam service
+  ansible.builtin.template:
+    src: golem-aprilcam.service.j2
+    dest: /etc/systemd/system/golem-aprilcam.service
+    mode: "0644"
+  notify: Restart golem-aprilcam
+
+- name: AprilCam service on
+  ansible.builtin.systemd:
+    name: golem-aprilcam
+    enabled: true
+    state: started
+    daemon_reload: true
+
 - name: The key (root and the service only)
   ansible.builtin.copy:
     content: "ANTHROPIC_API_KEY={{ xdrive_voice_api_key }}\n"

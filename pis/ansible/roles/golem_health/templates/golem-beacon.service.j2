@@ -1,0 +1,12 @@
+# Managed by Ansible (x-drive pis/ansible/roles/golem_health).
+[Unit]
+Description=Golem beacon: uptime and power flags to the front Pi
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 {{ golem_health_dir }}/beacon.py --to {{ golem_health_to }} --every {{ golem_health_every }}
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

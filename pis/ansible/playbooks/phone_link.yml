@@ -1,0 +1,9 @@
+---
+# The voice phone plugged into thor's USB (pis/ansible/roles/phone_link).
+#   ./pis/play.sh playbooks/phone_link.yml
+- name: Voice phone link
+  hosts: raspberry_pis
+  become: true
+  roles:
+    - role: phone_link
+      when: install_phone_link | default(false)

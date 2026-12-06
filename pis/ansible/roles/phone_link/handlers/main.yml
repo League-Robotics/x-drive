@@ -1,0 +1,7 @@
+---
+- name: Restart phone link
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: restarted
+    daemon_reload: true
+  loop: [golem-phone-adb.service, golem-phone-net.service]
