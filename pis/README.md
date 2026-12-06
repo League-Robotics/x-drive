@@ -509,7 +509,7 @@ uses it.
 - Doors: `pis/tools/scan_record.py` collects lidar hits out to 12 m
   ([scratch/doors_scan.png](scratch/doors_scan.png)). First reading, not measured: a surface about
   1.1 m beyond the east wall (the wide door, which may be used), and scattered far returns 2.5 to
-  4.5 m beyond the west wall (the 32 inch door onto the walkway: never go out of it, there is a step).
+  4.5 m beyond the south wall (the 32 inch door onto the walkway, opposite the yard door: never go out of it, there is a step; written 'west' at first, from the floor camera's axis names: there is no west door, Eric 2026-12-05).
   The robot has not been outside; the allowed area still ends at the walls.
 - **Night yard survey (2026-12-02, evening, dark, then rain).** Explored the patio three times
   (`pis/tools/explore_map.py`, `map_loop.py`) with `survey_log.py` logging every tag and floor mark

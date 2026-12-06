@@ -60,6 +60,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         Hub.init(this)
+        PhoneBrain.init(this)
 
         tvLink = findViewById(R.id.tvLink)
         tvIssues = findViewById(R.id.tvIssues)
@@ -173,12 +174,25 @@ class MainActivity : Activity() {
             }
             val snap = RobotClient.fetch(robotUrl)
             Hub.latest = snap
+            if (snap.reachable) PhoneBrain.robotLostAt = 0L
+            else if (PhoneBrain.robotLostAt == 0L) PhoneBrain.robotLostAt = t0
+            // The phone's own line to Claude: check it every minute (every 20 s while it is not working).
+            if (PhoneBrain.hasKey() && t0 - PhoneBrain.checkedAt > (if (PhoneBrain.state == PhoneBrain.State.OK) 60_000 else 20_000))
+                PhoneBrain.check()
             ui.post { show(snap) }
             Thread.sleep(maxOf(100L, POLL_MS - (System.currentTimeMillis() - t0)))
         }
     }
 
     private var wasReachable: Boolean? = null
+
+    /** Who answers now: the robot's agent, else the phone's own Claude, else the keyword rules. */
+    private fun brainLabel() = when {
+        Hub.agentConnected() -> "robot (${Hub.agentName})"
+        PhoneBrain.state == PhoneBrain.State.OK -> "phone's own Claude"
+        PhoneBrain.hasKey() -> "phone's Claude: ${PhoneBrain.stateNote}"
+        else -> "none (keywords only)"
+    }
 
     private fun show(s: RobotSnapshot) {
         if (wasReachable != s.reachable) {
@@ -187,11 +201,24 @@ class MainActivity : Activity() {
             wasReachable = s.reachable
         }
         val issues = Diagnosis.issues(s)
-        tvLink.text = if (s.reachable) "● robot" else "● no robot"
-        tvLink.setTextColor(if (s.reachable) Color.parseColor("#66BB6A") else Color.parseColor("#EF5350"))
+        tvLink.text = (if (s.reachable) "● robot" else "● robot off?") + "  ·  brain: " + brainLabel()
+        tvLink.setTextColor(Color.parseColor(when {
+            s.reachable && Hub.agentConnected() -> "#66BB6A"
+            PhoneBrain.state == PhoneBrain.State.OK || Hub.agentConnected() -> "#FFCA28"
+            else -> "#EF5350"
+        }))
 
         val worst = issues.maxOfOrNull { it.level } ?: Level.OK
         val msg = Hub.robotMessage
+        if (!s.reachable) {      // the robot is off or away: say so calmly; the phone carries on by itself
+            val mins = if (PhoneBrain.robotLostAt > 0) (System.currentTimeMillis() - PhoneBrain.robotLostAt) / 60_000 else 0
+            tvIssues.text = "Robot not answering" + (if (mins > 0) " for $mins min" else "") + " (off or rebooting?).\n" +
+                (if (PhoneBrain.state == PhoneBrain.State.OK) "Say “Hey Golem”: I'm on my own line to Claude."
+                 else "My own line to Claude: ${PhoneBrain.stateNote}.")
+            tvIssues.setBackgroundColor(Color.parseColor("#37474F"))
+            tvStatus.text = Diagnosis.statusText(s)
+            return
+        }
         tvIssues.text = buildString {
             if (issues.isEmpty()) append("✓ All good") else issues.forEach { appendLine((if (it.level == Level.ERROR) "✖ " else "⚠ ") + it.text) }
             if (msg.isNotBlank()) append("\nRobot says: $msg")
@@ -279,7 +306,8 @@ class MainActivity : Activity() {
 
     private fun startSession(why: String) {
         session = true; touch()
-        Hub.log("session", "started: $why", detail = "every utterance now goes to ${if (Hub.agentConnected()) "the agent" else "the keyword rules"}; " +
+        PhoneBrain.newConversation()
+        Hub.log("session", "started: $why", detail = "every utterance now goes to ${brainLabel()}; " +
                 "ends on “Goodbye Golem” or ${SESSION_QUIET_MS / 1000} s quiet")
         tone.startTone(ToneGenerator.TONE_PROP_ACK, 200)
         showVoiceState()
@@ -294,8 +322,22 @@ class MainActivity : Activity() {
         showVoiceState()
     }
 
+    // Android's recognizer can hang with no callback at all: on 2026-12-05 it started at 16:51:44 and
+    // never answered again (no results, no error), so it was never restarted and "Hey Golem" went
+    // unheard for an hour until the mic switch was turned off and on. A working recognizer reports
+    // the sound level many times a second; nothing from it for RECOGNIZER_HUNG_MS means start afresh.
+    private var recognizerSign = 0L
+    private val RECOGNIZER_HUNG_MS = 15_000L
+
     private fun sessionTick() {
         val now = System.currentTimeMillis()
+        if (listening && now - recognizerSign > RECOGNIZER_HUNG_MS) {
+            Hub.log("mic", "recognizer silent ${(now - recognizerSign) / 1000} s: starting it afresh")
+            listening = false
+            recognizer?.destroy(); recognizer = null
+            recognizerSign = now
+            relisten(300)
+        }
         if (awaitingTurn != 0L && now - awaitingSince > 60_000) {
             Hub.log("error", "no answer from the agent in 60 s", awaitingTurn); awaitingTurn = 0
         }
@@ -334,6 +376,7 @@ class MainActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
         listening = true
+        recognizerSign = System.currentTimeMillis()
         Hub.log("mic", "recognizer started (${if (session) "conversation" else "waiting for Hey Golem"})", debug = true)
         r.startListening(i)
     }
@@ -355,11 +398,11 @@ class MainActivity : Activity() {
     }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {}
-        override fun onBeginningOfSpeech() { if (session) touch(); Hub.log("mic", "speech began", debug = true) }
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onReadyForSpeech(params: Bundle?) { recognizerSign = System.currentTimeMillis() }
+        override fun onBeginningOfSpeech() { recognizerSign = System.currentTimeMillis(); if (session) touch(); Hub.log("mic", "speech began", debug = true) }
+        override fun onRmsChanged(rmsdB: Float) { recognizerSign = System.currentTimeMillis() }
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() { Hub.log("mic", "speech ended, recognising", debug = true) }
+        override fun onEndOfSpeech() { recognizerSign = System.currentTimeMillis(); Hub.log("mic", "speech ended, recognising", debug = true) }
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onPartialResults(p: Bundle?) {
@@ -453,8 +496,22 @@ class MainActivity : Activity() {
             showVoiceState()
             return
         }
+        if (PhoneBrain.ready()) {
+            Hub.log("decide", "→ the phone's own Claude (the robot's brain is not connected)", turn,
+                detail = "robot's page ${if (Hub.latest?.reachable == true) "answering" else "not answering"}; phone line: ${PhoneBrain.stateNote}")
+            awaitingTurn = turn; awaitingSince = System.currentTimeMillis()
+            showVoiceState()
+            val url = robotUrl
+            thread(name = "phone-brain") {
+                val reply = try { PhoneBrain.answer(turn, text, url) } catch (e: Exception) {
+                    Hub.log("error", "phone brain: ${e.javaClass.simpleName}: ${e.shortText()}", turn); "Something went wrong in my head."
+                }
+                Hub.say(reply, turn = turn, source = "phone-claude")
+            }
+            return
+        }
         val p = Commands.parse(text)
-        Hub.log("parse", "no agent connected: keyword rules · command ${p.command}" + (p.keyword?.let { " (matched “$it”)" } ?: ""), turn,
+        Hub.log("parse", "no brain connected: keyword rules · command ${p.command}" + (p.keyword?.let { " (matched “$it”)" } ?: ""), turn,
             detail = "normalised “${p.normalized}”. Rules, first match wins:\n" +
                 Commands.RULES.joinToString("\n") { (c, w) -> "  $c ← ${w.joinToString(", ")}" })
         val s = Hub.latest
@@ -465,7 +522,7 @@ class MainActivity : Activity() {
             Command.BATTERY -> Hub.say(Diagnosis.spokenBattery(s), turn = turn)
             Command.WHERE -> Hub.say(Diagnosis.spokenWhere(s), turn = turn)
             Command.WHAT_CAN_I_SAY -> Hub.say(Commands.HINT, turn = turn)
-            Command.NONE -> Hub.say("My brain isn't connected, so I only know: stop, help me, status, battery, and where are you.", turn = turn)
+            Command.NONE -> Hub.say("Neither the robot's brain nor my own line to Claude is working, so I only know: stop, help me, status, battery, and where are you.", turn = turn)
         }
     }
 

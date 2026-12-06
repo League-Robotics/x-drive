@@ -29,6 +29,10 @@ import json
 import math
 import os
 import pathlib
+import re
+import shlex
+import socket
+import subprocess
 import sys
 import threading
 import time
@@ -53,10 +57,33 @@ WALL_TAGS = {   # id: (x, y, facing, where)   facing = the way the tag's face po
     6: (NS0 - 3.505, 2.283, None, 'inside: faces east or west (not recorded which)'),
     7: (NS0 - 5.715, 1.724, 'N', 'inside, south part of the shop'),
 }
+# Tags surveyed by the robot itself (survey_tag), kept across restarts and merged into WALL_TAGS.
+SURVEYED_FILE = '/var/log/xdrive_voice/tags.json'
+
+
+def load_surveyed():
+    try:
+        for k, v in json.load(open(SURVEYED_FILE)).items():
+            WALL_TAGS[int(k)] = (v['x'], v['y'], v['facing'], v['where'])
+    except (OSError, ValueError, KeyError):
+        pass
+
+
+def compass(deg):
+    return {0: 'N', 1: 'W', 2: 'S', 3: 'E'}[int(round((deg % 360) / 90.0)) % 4]
+
+
 CAMERAS = {'7': (0.0, 0.0, 'buzzkill camera 7, the overhead AprilCam: the shop origin is the floor under it')}
 # The shop inside: the grid is wider, but the shop ends at the north wall (x ~2.6, yard door gap there)
 # and the west wall at y = 3.2. Outside trips need the yard-door routine in pis/LESSONS.md: not by voice.
 INSIDE = dict(x=(-4.0, 2.45), y=(-4.4, 3.1))
+# Outside: the patio along the north wall, and its west end (the navigator's allowed area outside).
+PATIO = [dict(x=(2.75, 3.95), y=(-0.6, 7.85)), dict(x=(0.5, 3.95), y=(2.9, 7.85))]
+# The yard door (north wall, outer face x = 2.667): the gap is y -0.56..0.47; the lidar has found the free
+# span about y -0.62..0.38 with the pegboard leaf on the west side. The routine lines up on DOOR_Y.
+DOOR_Y = -0.12
+DOOR_IN = (1.45, DOOR_Y)       # inside, facing north (0 deg), before the burst out
+DOOR_OUT = (3.35, DOOR_Y)      # outside, facing south (180 deg), before the burst in
 FACING = {'N': (1.0, 0.0), 'S': (-1.0, 0.0), 'W': (0.0, 1.0), 'E': (0.0, -1.0)}
 BATTERY_MOVE_MV = 10900      # the tools' own floor (xdrive_base refuses at 10400)
 
@@ -89,21 +116,47 @@ is your own forward colour camera; look('overhead 7') is the garage's overhead c
 the shop (AprilCam on buzzkill, camera 7). where_does_aprilcam_see_me reads AprilCam's detection of your
 tag (36h11 #62) on that camera: if it sees you, that is exactly where you are, and
 set_pose_from_aprilcam corrects the navigator to it. list_cameras shows which AprilCam cameras exist.
+see_tags lists the wall tags your camera sees now; survey_tag adds a new tag (or corrects one) on the map
+when someone asks: face it from 0.5 to 3 m, stand still, then survey.
 
 DRIVING. The shop frame is in metres: +x is true north (towards the yard door), +y is true west; the
 origin (0, 0) is the floor under camera 7. Drive tools start the move and return at once; a watcher says
 "I'm at ..." on arrival or a short sentence on failure, so you just say what you are starting. Before a
 move the tools check the battery and that you know where you are; if you are lost, first see whether
-AprilCam sees you, else offer find_myself (it walks the aisles, so it moves). Only drive inside the shop;
-outside (the yard, tags 2, 3, 4) needs the yard-door routine, which is not available to you. Never use the
-west door. If anyone says stop, or anything sounds unsafe, call stop_robot first. People and other agents
+AprilCam sees you, else offer find_myself (it walks the aisles, so it moves). You can drive inside the shop
+and out on the patio (tags 2, 3, 4): a goal on the other side of the yard door goes through it by itself
+(the yard-door routine: line up, check the gap with the lidar, one burst through). Never use the 32 inch south door (opposite the yard door; there is a step outside); there is no west door. If anyone says stop, or anything sounds unsafe, call stop_robot first. People and other agents
 may also drive the robot from the web page; if your goal was replaced, that was on purpose: leave it.
-Known hazards the sensors miss: low cabinet legs, the heater base, the trash can; bad grip near (-1.9, -1.8)
+Known hazards the sensors miss: low cabinet legs, the heater base, the welder cart's base, the trash can; bad grip near (-1.9, -1.8)
 and along the drawer cabinets in the south aisle.
 
 Facts: battery is a 12 V pack, about 11.6 V fresh; under 11.0 V is low; moves are refused under 10.9 V,
 and the drive itself refuses under 10.4 V. Drive note "in hand" means picked up (wheels off). Sensor ages
-over about 3 s mean that sensor stopped. Navigator loc.score of 2 or more means a good fix."""
+over about 3 s mean that sensor stopped. Navigator loc.score of 2 or more means a good fix (outside, on
+the patio, about 1 is good; the wall tags fix the position along the patio: tag_fix in get_nav_state).
+
+THE SHELL. run_shell gives you bash on heimdall, thor and vidar, with sudo: use it to look into problems
+(service status, journals, disk, temperatures, ROS topics, processes) and to fix them (restart a service
+that died). Look freely. Before anything that changes things (restarting or stopping services, reboot,
+shutdown, editing or deleting files, installing packages, killing processes), say in a few words what you
+will do and wait for a yes, unless the person asked for exactly that. Restarting xdrive-base on thor or the
+sensors on vidar stops the robot: only while it is standing still. Never reboot or shut down heimdall
+without saying so: you run there, and the conversation ends. Say results in a sentence; the output is in
+the log. Software changes that should last belong to the coding agent: tell_developer.
+
+THE CODING AGENT. Claude Code writes your tools and the robot's software and reads your notes. When
+something does not work (a tool fails, a move keeps failing, a tool's answer is plainly wrong, you lack a
+tool you need, the person is unhappy with you or the robot), call tell_developer with what you tried and
+what happened, then carry on. Notes it sends back reach you as [from the coding agent]: act on them."""
+
+
+def where(x, y):
+    """'inside', 'outside' (the patio) or None (neither: not allowed)."""
+    if INSIDE['x'][0] <= x <= INSIDE['x'][1] and INSIDE['y'][0] <= y <= INSIDE['y'][1]:
+        return 'inside'
+    if any(r['x'][0] <= x <= r['x'][1] and r['y'][0] <= y <= r['y'][1] for r in PATIO):
+        return 'outside'
+    return None
 
 class Image:
     """A tool result that is a picture (JPEG) for the model to see."""
@@ -130,8 +183,8 @@ TOOLS = [
          "failed), note, pose in the shop [x, y, heading rad], goal, speed, clearance, loc (known, score)."),
     tool('list_places', 'Named places in the shop frame: wall tags (id, position, facing, inside or outside), '
          'ceiling tags, the overhead camera.'),
-    tool('go_to_tag', 'Drive to stand in front of a wall tag, facing it, or under a ceiling tag. '
-         'Inside tags only (wall 5, 6, 7; ceiling 8 to 14).',
+    tool('go_to_tag', 'Drive to stand in front of a wall tag, facing it, or under a ceiling tag. Wall tags 5, 6, 7 '
+         'inside; 2 (yard door), 3, 4 outside on the patio (the yard-door routine runs by itself); ceiling 8 to 14.',
          {'tag': {'type': 'integer', 'description': 'tag id'},
           'distance_m': {'type': 'number', 'description': 'for wall tags: how far in front to stand, 0.5 to 2 (1 is usual)'}},
          ['tag', 'distance_m']),
@@ -163,6 +216,30 @@ TOOLS = [
          {'camera': {'type': 'string', 'description': "'robot', 'overhead 7', or 'buzzkill 7' style"}}),
     tool('list_cameras', "AprilCam's cameras around the garage (daemons buzzkill and angst) and which are plugged in."),
     tool('start_tour', 'Drive round the tour stops (the aisles) and keep going round until stopped.'),
+    tool('see_tags', "Wall tags (AprilTag 25h9, 155 mm) your forward camera sees right now: id, where each is in "
+         "the shop, which way it faces, range, and whether it is already on the map. Use it to look for a tag."),
+    tool('survey_tag', "Add a wall tag to the map (or correct one): it must be in view now, 0.5 to 3 m away (nearer is more accurate), with you "
+         "standing still and your pose good (loc.score near 2 inside). Measures it over 3 s and saves it for good; "
+         "go_to_tag can then drive to it.",
+         {'tag': {'type': 'integer'}}, ['tag']),
+    tool('tell_developer', "Send a note to the coding agent (Claude Code), which writes your tools and the robot's "
+         "software and can fix them. Use it when a tool fails or gives an answer that is wrong, when you cannot do what "
+         "was asked and do not know why, when the person complains about the robot or about you, or when a tool "
+         "you need is missing. Say what you tried, what happened and what you expected. Its answers reach you at the "
+         "start of a later turn as [from the coding agent]. Errors are sent to it by themselves: add what you know. "
+         "Not spoken; do not mention it unless asked.",
+         {'problem': {'type': 'string', 'description': 'One line: what is wrong.'},
+          'details': {'type': 'string', 'description': 'What you tried, tool results, what you expected.'}}, ['problem']),
+    tool('run_shell', "Run a bash command on one of the robot's Raspberry Pis, as the ansible user (sudo works "
+         "without a password: you are root on the robot). heimdall = this Pi (web page, you, AprilCam client, "
+         "nginx); thor = drive (xdrive-base.service, the REV hub, the phone on USB); vidar = sensors and navigator "
+         "(lidar, Orbbec camera, slam, the golem sensor API). Services are systemd units: systemctl status/restart, "
+         "journalctl -u UNIT -n 50 --no-pager. ROS 2 Kilted: source /opt/ros/kilted/setup.bash, ROS_DOMAIN_ID=42. "
+         "Returns exit code and output (stdout and stderr, the last 8000 characters).",
+         {'host': {'type': 'string', 'enum': ['heimdall', 'thor', 'vidar']},
+          'command': {'type': 'string', 'description': 'bash command line; non-interactive (no editors, no pagers)'},
+          'timeout_s': {'type': 'number', 'description': '1 to 300; 30 is usual'}},
+         ['host', 'command', 'timeout_s']),
     tool('stop_robot', 'Stop now: the navigator, the tour and any move. Use whenever asked to stop.'),
     tool('show_on_phone', 'Show a short message on the phone screen (numbers are easier read than heard).',
          {'text': {'type': 'string'}}),
@@ -206,6 +283,50 @@ class Log:
             return [e for e in self.items if e['seq'] > seq]
 
 
+class DevNotes:
+    """The voice agent's line to the coding agent (Claude Code, which writes these tools and the robot's
+    software; Eric, 2026-12-05: "the voice agent needs to give you feedback"). Notes come from the
+    tell_developer tool and, by themselves, from every error the agent traces. The coding agent reads
+    GET /voice/dev?since=N and answers with POST /voice/dev {reply_to, text}; an answer is handed to
+    the voice agent at the start of its next turn. Kept in /var/log/xdrive_voice/dev.jsonl."""
+
+    def __init__(self, path):
+        self.items, self.seq, self.lock, self.path = [], 0, threading.Lock(), path
+        self.unread_replies = []
+        try:
+            for line in open(path):
+                e = json.loads(line)
+                self.items.append(e); self.seq = max(self.seq, e.get('id', 0))
+        except (OSError, ValueError):
+            pass
+        self.items = self.items[-2000:]
+
+    def add(self, kind, text, turn=0, detail='', **more):
+        with self.lock:
+            self.seq += 1
+            e = dict(id=self.seq, t=round(time.time(), 2), kind=kind, text=text, turn=turn, detail=detail, **more)
+            self.items.append(e)
+            if kind == 'reply':
+                self.unread_replies.append(e)
+            del self.items[:-2000]
+        if self.path:
+            try:
+                with open(self.path, 'a') as f:
+                    f.write(json.dumps(e) + '\n')
+            except OSError:
+                pass
+        return e
+
+    def since(self, n):
+        with self.lock:
+            return [e for e in self.items if e['id'] > n]
+
+    def take_replies(self):
+        with self.lock:
+            r, self.unread_replies = self.unread_replies, []
+        return r
+
+
 class Phone:
     """The phone's audio API. Two ways to it: the USB link through thor (preferred) and its Wi-Fi
     address (fallback; the phone also says where it is, POST /hello). Every call tries the way that
@@ -245,6 +366,8 @@ class Phone:
         return json.loads(self.call('GET', '/health')[0]).get('last_event', 0)
 
     def trace(self, kind, text, turn=0, detail=''):
+        if kind == 'error' and getattr(self, 'dev', None) is not None:
+            self.dev.add('error', text, turn, detail[:2000])
         try:
             self.call('POST', '/trace', dict(kind=kind, text=text, turn=turn, detail=detail, source=self.name))
         except Exception as e:          # the phone is away: keep the line here, for the web page
@@ -284,6 +407,9 @@ class Robot:
     def post(self, path, body):
         return json.loads(http('POST', f'{self.url}{path}', body, timeout=6.0)[0])
 
+    def get(self, path):
+        return json.loads(http('GET', f'{self.url}{path}', timeout=6.0)[0])
+
 
 class Driver:
     """The robot's moves, with the checks a person would make first, and a watcher that
@@ -316,15 +442,143 @@ class Driver:
         return d, n
 
     def goto(self, x, y, label, heading=None, turn=0, vmax=0.3, refine=False):
-        if not (INSIDE['x'][0] <= x <= INSIDE['x'][1] and INSIDE['y'][0] <= y <= INSIDE['y'][1]):
-            raise RuntimeError(f'({x:.2f}, {y:.2f}) is outside the shop: outside trips need the yard-door routine, not available by voice')
-        self.check()
-        self.robot.post('/api/nav/goto', {'x': x, 'y': y, 'vmax': vmax})
+        there = where(x, y)
+        if there is None:
+            raise RuntimeError(f'({x:.2f}, {y:.2f}) is neither inside the shop nor on the patio: not a place I can drive to')
+        _, n = self.check()
+        here = where(*n['pose'][:2]) or ('outside' if n['pose'][0] > 2.6 else 'inside')
         self.gen += 1
+        if here != there:
+            # through the yard door first (the planner will not route through it), then the goto
+            threading.Thread(target=self.through_door_then, daemon=True,
+                             args=(self.gen, 'out' if there == 'outside' else 'in', x, y, label, heading, turn, vmax)).start()
+            return {'started': True, 'target': [round(x, 3), round(y, 3)], 'label': label,
+                    'note': f'going {"out" if there == "outside" else "in"} through the yard door first (about a minute), '
+                            'then on; the watcher will announce arrival or failure'}
+        self.robot.post('/api/nav/goto', {'x': x, 'y': y, 'vmax': vmax})
         threading.Thread(target=self.watch, args=(self.gen, x, y, label, heading, turn, refine), daemon=True).start()
         return {'started': True, 'target': [round(x, 3), round(y, 3)], 'label': label,
                 'final_heading_deg': None if heading is None else round(math.degrees(heading)),
                 'note': 'the watcher will announce arrival or failure'}
+
+    # ── the yard-door routine (pis/LESSONS.md, 'Back in through the yard door', 2026-12-05) ──
+    def wait_nav(self, gen, timeout=90):
+        t0, moved = time.time(), False
+        while time.time() - t0 < timeout and gen == self.gen:
+            time.sleep(1.0)
+            n = self.robot.nav()
+            st = n.get('state')
+            moved = moved or st in ('planning', 'driving', 'turning', 'blocked', 'waiting')
+            if (moved or time.time() - t0 > 4) and st in ('arrived', 'idle', 'failed'):
+                return n
+        return None
+
+    def burst(self, vx, vy, secs):
+        t0 = time.time()
+        try:
+            while time.time() - t0 < secs:
+                self.robot.post('/api/nav/vel', {'vx': vx, 'vy': vy, 'wz': 0.0})
+                time.sleep(0.1)
+        finally:
+            self.robot.post('/api/nav/vel', {'vx': 0, 'vy': 0, 'wz': 0})
+
+    def doorway(self):
+        """The gap ahead from the lidar in the robot's own frame: (left, right, blocked) where left and
+        right are the nearest side hits 0.5 to 1.7 m ahead and blocked is a hit in the robot's path."""
+        P = self.robot.sensors().get('scan') or []
+        side = [py for px, py in P if 0.5 <= px <= 1.7 and 0.27 < abs(py) < 1.0]
+        left = min([py for py in side if py > 0], default=None)
+        right = max([py for py in side if py < 0], default=None)
+        blocked = [round(px, 2) for px, py in P if 0.15 <= px <= 1.9 and abs(py) <= 0.27]
+        return left, right, blocked
+
+    def through_door(self, gen, way, turn):
+        """Line up, check the gap, one burst through, set the pose on the far side. True if through."""
+        (sx, sy), face, far_x = (DOOR_IN, 0.0, 2.95) if way == 'out' else (DOOR_OUT, math.pi, 2.05)
+        self.phone.trace('tool', f'door routine ({way}): lining up at ({sx:.2f}, {sy:.2f})', turn)
+        for tries in range(3):
+            self.robot.post('/api/nav/goto', {'x': sx, 'y': sy, 'vmax': 0.2})
+            n = self.wait_nav(gen)
+            if n is not None and n.get('state') != 'failed':
+                break
+            note, pose = (n or {}).get('note', ''), (n or {}).get('pose')
+            if pose and math.hypot(pose[0] - sx, pose[1] - sy) < 0.4:
+                # close enough: the doorway check below centres on the gap itself (by hand twice on
+                # 2026-12-05 the line-up stalled 0.15-0.35 m short, and the rest went fine from there)
+                self.phone.trace('tool', f'door routine: stalled {math.hypot(pose[0] - sx, pose[1] - sy):.2f} m from the line-up spot; going on from here', turn)
+                break
+            # no grip 0.36 m short of the line-up spot on the patio (2026-12-05): face it and go again
+            if tries == 2 or not pose or not any(w in note for w in ('grip', 'stuck', 'progress')) or gen != self.gen:
+                raise RuntimeError(f'could not line up at the yard door ({note})')
+            d = wrap_deg(math.degrees(math.atan2(sy - pose[1], sx - pose[0]) - pose[2]))
+            self.phone.trace('tool', f'door routine: {note}; facing the line-up spot ({d:+.0f}°) and trying again', turn)
+            if abs(d) > 10:
+                self.robot.post('/api/nav/turn', {'deg': d})
+                self.settled_pose(2.0)
+        self.square_up(gen, sx, sy, face, turn)
+        for _ in range(2):                        # centre on the gap the lidar sees
+            left, right, blocked = self.doorway()
+            if blocked:
+                raise RuntimeError(f'something is in the doorway, {min(blocked)} m ahead')
+            if left is None or right is None:
+                raise RuntimeError(f'I do not see the door jambs where I expect them (left {left}, right {right}): not lined up with the door')
+            off = (left + right) / 2
+            self.phone.trace('result', f'doorway: left {left:.2f} m, right {right:.2f} m, off centre {off * 100:+.0f} cm', turn)
+            if left - right < 0.62:
+                raise RuntimeError(f'the gap is only {left - right:.2f} m wide')
+            if abs(off) < 0.06:
+                break
+            self.burst(0.0, 0.15 if off > 0 else -0.15, abs(off) / 0.15)
+            time.sleep(1.0)
+        if gen != self.gen:
+            return False
+        d0 = self.robot.drive()
+        self.phone.trace('tool', f'door routine ({way}): burst through, 0.3 m/s', turn)
+        self.burst(0.3, 0.0, 5.0 if way == 'out' else 4.0)
+        time.sleep(1.5)
+        d1 = self.robot.drive()
+        moved = math.hypot(d1['x'] - d0['x'], d1['y'] - d0['y'])
+        if moved < 0.8:
+            raise RuntimeError(f'the burst through the door only moved {moved:.2f} m (the guard or something in the way)')
+        # the pose on the far side: dead reckoning from the line-up spot along the door's axis
+        ex = sx + (moved if way == 'out' else -moved)
+        self.robot.post('/api/nav/fit', {'x': round(ex, 3), 'y': sy, 'rot': face})
+        self.phone.trace('result', f'door routine ({way}): through, {moved:.2f} m; pose set to ({ex:.2f}, {sy:.2f})', turn)
+        time.sleep(2.0)
+        return self.check_fit(gen, ex, sy, turn)
+
+    def check_fit(self, gen, x, y, turn, good=0.8):
+        """After a dead-reckoned pose: wait for the lidar to fit it. A poor fit: ask the localizer to find
+        itself near (x, y) and wait. (2026-12-05: in through the door the dead-reckoned pose fitted at 0.4,
+        the navigator drove on it and turned in place for three minutes.)"""
+        t0 = time.time()
+        while time.time() - t0 < 8 and gen == self.gen:
+            loc = self.robot.nav().get('loc') or {}
+            if loc.get('known') and (loc.get('score') or 0) >= good and not loc.get('odometry'):
+                return True
+            time.sleep(1.0)
+        self.phone.trace('tool', f"pose does not fit (score {loc.get('score')}); finding myself near ({x:.2f}, {y:.2f})", turn)
+        self.robot.post('/api/nav/fit', {'x': round(x, 3), 'y': round(y, 3), 'walk': False})
+        t0 = time.time()
+        while time.time() - t0 < 30 and gen == self.gen:
+            time.sleep(1.5)
+            loc = self.robot.nav().get('loc') or {}
+            if loc.get('known') and (loc.get('score') or 0) >= good:
+                self.phone.trace('result', f"found myself: {loc.get('how')}, score {loc.get('score')}", turn)
+                return True
+        raise RuntimeError(f"I am through the door but not sure where I am (fit score {loc.get('score')})")
+
+    def through_door_then(self, gen, way, x, y, label, heading, turn, vmax):
+        try:
+            if not self.through_door(gen, way, turn) or gen != self.gen:
+                return
+        except Exception as e:
+            self.robot.post('/api/nav/stop', {})
+            self.phone.trace('error', f'door routine ({way}) failed: {e}', turn)
+            self.say(f"I couldn't get {way} through the yard door.", turn)
+            return
+        self.robot.post('/api/nav/goto', {'x': x, 'y': y, 'vmax': vmax})
+        self.watch(gen, x, y, label, heading, turn)
 
     def watch(self, gen, x, y, label, heading, turn, refine=False, retries=2):
         t0, moved = time.time(), False
@@ -347,6 +601,10 @@ class Driver:
             moved = moved or st in ('planning', 'driving', 'turning', 'blocked')
             near = pose is not None and math.hypot(pose[0] - x, pose[1] - y) < 0.15
             if st == 'arrived' or (moved and st == 'idle' and near):
+                if pose is not None and where(pose[0], pose[1]) != 'inside' and self.outside_fix(gen, turn):
+                    pose = self.settled_pose(1.0) or pose
+                    if heading is None and math.hypot(pose[0] - x, pose[1] - y) > 0.15:
+                        heading = pose[2]             # square_up trims the position too
                 if heading is not None and pose is not None:
                     pose = self.square_up(gen, x, y, heading, turn) or pose
                 if refine and self.refine_under_camera(gen, x, y, label, turn):
@@ -379,6 +637,46 @@ class Driver:
                 return
         if gen == self.gen:
             self.phone.trace('error', f'gave up watching the drive to {label} after 4 minutes', turn)
+            self.say(f"I couldn't get to {label}.", turn)
+
+    # Outside, the sensor API corrects the pose along the patio from Eric's wall tags whenever the forward
+    # camera sees one (2 and 3 on the shop's north wall facing north, 4 on the brown cabinet facing east).
+    WALL_TAGS = {2: (2.667, -0.765, 0.0), 3: (2.667, 2.029, 0.0), 4: (2.667, 10.640, -math.pi / 2)}
+
+    def outside_fix(self, gen, turn, fresh_s=30.0):
+        """On the patio: make sure the pose has had a wall-tag fix lately; if not, turn to look at the
+        nearest tag that faces this way and wait for one. True if a fix was applied."""
+        n = self.robot.nav()
+        tf, pose = n.get('tag_fix') or {}, n.get('pose')
+        if tf.get('applied') and time.time() - tf.get('t', 0) < fresh_s:
+            return True
+        if not pose:
+            return False
+        best = None
+        for tid, (tx, ty, face) in self.WALL_TAGS.items():
+            dx, dy = pose[0] - tx, pose[1] - ty
+            r = math.hypot(dx, dy)
+            # in front of the tag (within 60 degrees of its facing) and in range
+            if 0.7 < r < 4.2 and math.cos(math.atan2(dy, dx) - face) > 0.5 and (best is None or r < best[1]):
+                best = (tid, r, math.atan2(ty - pose[1], tx - pose[0]))
+        if best is None:
+            self.phone.trace('result', 'tag fix: no wall tag in view range from here', turn)
+            return False
+        tid, r, bearing = best
+        d = wrap_deg(math.degrees(bearing - pose[2]))
+        self.phone.trace('tool', f'tag fix: turning {d:+.0f}° to look at tag {tid} ({r:.1f} m)', turn)
+        t_ask = time.time()
+        if abs(d) > 5:
+            self.robot.post('/api/nav/turn', {'deg': d})
+            self.settled_pose(2.0)
+        while time.time() - t_ask < 15 and gen == self.gen:
+            tf = self.robot.nav().get('tag_fix') or {}
+            if tf.get('applied') and tf.get('t', 0) > t_ask:
+                self.phone.trace('result', f"tag fix: tag {tf.get('tag')} at {tf.get('range_m')} m moved the pose {tf.get('off_m')}", turn)
+                return True
+            time.sleep(1.0)
+        self.phone.trace('result', f"tag fix: no fix from tag {tid} ({tf.get('why') or tf.get('error') or 'not seen'})", turn)
+        return False
 
     def settled_pose(self, wait=1.5):
         """The navigator's pose once a move has finished: it runs seconds behind on vidar, so wait until
@@ -397,7 +695,7 @@ class Driver:
 
     def square_up(self, gen, x, y, heading, turn):
         """At the goal: trim the position once if it is over 10 cm out, then turn to the heading,
-        checking after each turn (up to three) until within 6 degrees."""
+        checking after each turn (up to three) until within 8 degrees."""
         p = self.settled_pose()
         if p and math.hypot(p[0] - x, p[1] - y) > 0.10 and gen == self.gen:
             self.phone.trace('tool', f'watcher: {math.hypot(p[0] - x, p[1] - y) * 100:.0f} cm out; trimming', turn)
@@ -407,7 +705,7 @@ class Driver:
             if not p or gen != self.gen:
                 return p
             d = wrap_deg(math.degrees(heading - p[2]))
-            if abs(d) <= 6:
+            if abs(d) <= 8:           # 6 dithered +12, -12, +13 (2026-12-05)
                 return p
             self.phone.trace('tool', f'watcher: turn {d:+.0f}° to face the right way', turn)
             try:
@@ -479,10 +777,8 @@ class Driver:
         distance_m = min(2.0, max(0.5, distance_m))
         if tag in WALL_TAGS:
             x, y, facing, where = WALL_TAGS[tag]
-            if where.startswith('outside'):
-                raise RuntimeError(f'tag {tag} is {where}: outside trips are not available by voice')
-            if facing is None:      # tag 6: its face is east or west, not recorded which; stand on the east side
-                facing = 'E'
+            if facing is None:      # tag 6: east or west (not recorded), stand east; tag 2: on the box, faces north;
+                facing = {2: 'N', 4: 'E'}.get(tag, 'E')   # tag 4: on the brown cabinet at the patio's west end, faces east
             fx, fy = FACING[facing]
             sx, sy = x + fx * distance_m, y + fy * distance_m
             heading = math.atan2(-fy, -fx)      # face back at the tag
@@ -491,6 +787,53 @@ class Driver:
             x, y = CEILING_TAGS[tag]
             return self.goto(x, y, f'under ceiling tag {tag}', None, turn)
         raise RuntimeError(f'no tag {tag}; wall tags {sorted(WALL_TAGS)}, ceiling tags {sorted(CEILING_TAGS)}')
+
+    def see_tags(self):
+        """Wall tags (25h9) the forward camera sees right now, with their shop positions."""
+        r = self.robot.get('/api/tags/see')
+        for t in r.get('tags', []):
+            t['known'] = t['id'] in WALL_TAGS
+            if 'facing_deg' in t:
+                t['facing'] = compass(t['facing_deg'])
+        return r
+
+    def survey_tag(self, tag, turn):
+        """Measure a tag in view from several frames while standing still and add it to the map."""
+        n = self.robot.nav()
+        if n.get('state') in ('driving', 'turning', 'planning'):
+            raise RuntimeError('I am moving: stop first, then survey')
+        loc = n.get('loc') or {}
+        seen = []
+        for _ in range(6):
+            for t in self.robot.get('/api/tags/see').get('tags', []):
+                if t['id'] == tag and 'shop' in t:
+                    seen.append(t)
+            time.sleep(0.5)
+        seen = [t for t in seen if 0.4 <= t['range_m'] <= 3.5]          # far: too small to place well
+        if len(seen) < 3:
+            raise RuntimeError(f'tag {tag} is not in view between 0.4 and 3.5 m (seen in {len(seen)} of 6 frames); face it from 1 to 3 m away')
+        xs = sorted(t['shop'][0] for t in seen); ys = sorted(t['shop'][1] for t in seen)
+        x, y = xs[len(xs) // 2], ys[len(ys) // 2]
+        fd = math.degrees(math.atan2(sum(math.sin(math.radians(t['facing_deg'])) for t in seen),
+                                     sum(math.cos(math.radians(t['facing_deg'])) for t in seen)))
+        rng = sum(t['range_m'] for t in seen) / len(seen)
+        w = where(x, y) or 'neither inside nor on the patio'
+        entry = {'x': round(x, 3), 'y': round(y, 3), 'facing': compass(fd), 'facing_deg': round(fd, 1),
+                 'where': f'{w}: surveyed by the robot {time.strftime("%Y-%m-%d")} from {rng:.1f} m, pose score {loc.get("score")}',
+                 'height_m': round(sum(t['base'][2] for t in seen) / len(seen), 2), 'frames': len(seen)}
+        try:
+            data = json.load(open(SURVEYED_FILE))
+        except (OSError, ValueError):
+            data = {}
+        old = data.get(str(tag)) or (WALL_TAGS.get(tag) and {'x': WALL_TAGS[tag][0], 'y': WALL_TAGS[tag][1]})
+        data[str(tag)] = entry
+        with open(SURVEYED_FILE + '.tmp', 'w') as f:
+            json.dump(data, f, indent=1)
+        os.replace(SURVEYED_FILE + '.tmp', SURVEYED_FILE)
+        WALL_TAGS[tag] = (entry['x'], entry['y'], entry['facing'], entry['where'])
+        self.phone.trace('result', f"tag {tag} added to the map at ({x:.2f}, {y:.2f}) facing {entry['facing']} ({fd:.0f}°)"
+                         + (f"; was at ({old['x']:.2f}, {old['y']:.2f})" if old else ''), turn, detail=json.dumps(entry))
+        return dict(entry, tag=tag, replaced=old)
 
     def nudge(self, vx, vy, wz_deg, secs):
         self.check(need_pose=False)
@@ -516,7 +859,10 @@ class Agent:
     def __init__(self, a):
         self.a = a
         self.log = Log(a.log_file)
+        load_surveyed()
+        self.dev = DevNotes(os.path.join(os.path.dirname(a.log_file), 'dev.jsonl') if a.log_file else '')
         self.phone = Phone(a.phone, a.name, self.log, a.phone_alt)
+        self.phone.dev = self.dev
         self.robot = Robot(a.robot)
         self.driver = Driver(self.robot, self.phone)
         self.client = anthropic.Anthropic(timeout=40.0)
@@ -575,6 +921,15 @@ class Agent:
             d.gen += 1
             n = r.post('/api/nav/tour', {'loop': True, 'vmax': 0.3})
             return {'started': True, 'nav_state': n.get('state')}
+        if name == 'see_tags':
+            return self.driver.see_tags()
+        if name == 'survey_tag':
+            return self.driver.survey_tag(int(args['tag']), turn)
+        if name == 'tell_developer':
+            e = self.dev.add('note', str(args.get('problem', ''))[:500], turn, str(args.get('details', ''))[:4000])
+            return {'sent': True, 'id': e['id']}
+        if name == 'run_shell':
+            return self.run_shell(str(args['host']), str(args['command']), float(args.get('timeout_s') or 30))
         if name == 'stop_robot':
             return d.stop()
         if name == 'show_on_phone':
@@ -582,10 +937,36 @@ class Agent:
             return {'shown': True}
         raise ValueError(f'unknown tool {name}')
 
+    # Never run, whoever asks: these wreck a Pi beyond what a reboot or the coding agent can fix.
+    SHELL_NEVER = re.compile(r'\brm\s+-[a-z]*r[a-z]*f?[a-z]*\s+(--no-preserve-root\s+)?/(\s|\*|$)|\bmkfs|\bdd\b[^|]*\bof=/dev/(sd|mmcblk|nvme)'
+                             r'|>\s*/dev/(sd|mmcblk|nvme)|\bwipefs|\bfdisk|\bparted|:\(\)\s*\{')
+
+    def run_shell(self, host, command, timeout_s):
+        if host not in ('heimdall', 'thor', 'vidar'):
+            raise ValueError(f'unknown host {host}; heimdall, thor or vidar')
+        if self.SHELL_NEVER.search(command):
+            raise PermissionError('refused: that command could destroy the Pi\'s disk or filesystem')
+        timeout_s = max(1.0, min(300.0, timeout_s))
+        local = host == socket.gethostname().split('.')[0]
+        argv = (['bash', '-lc', command] if local else
+                ['ssh', '-F', self.a.ssh_config, host, 'bash -lc ' + shlex.quote(command)])
+        t0 = time.time()
+        try:
+            p = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout_s)
+            code, out = p.returncode, (p.stdout + (b'\n[stderr]\n' + p.stderr if p.stderr.strip() else b''))
+        except subprocess.TimeoutExpired as e:
+            code, out = None, (e.stdout or b'') + f'\n[timed out after {timeout_s:.0f} s; killed]'.encode()
+        out = out.decode('utf-8', 'replace')
+        if code == 255 and not local and 'ssh:' in out:
+            out += '\n[ssh itself failed: the Pi may be off or unreachable on the wired network]'
+        return {'host': host, 'exit_code': code, 'seconds': round(time.time() - t0, 1),
+                'output': out if len(out) <= 8000 else '[... cut ...]\n' + out[-8000:]}
+
     # ── one utterance ──
     def answer(self, turn, text, speak=True, typed=False):
         p = self.phone
-        self.messages.append({'role': 'user', 'content': f'[{"typed" if typed else "heard"}, turn {turn}] {text}'})
+        notes = ''.join(f'[from the coding agent, about note {r.get("reply_to")}] {r["text"]}\n' for r in self.dev.take_replies())
+        self.messages.append({'role': 'user', 'content': notes + f'[{"typed" if typed else "heard"}, turn {turn}] {text}'})
         spoken = []
         for step in range(1, self.a.max_steps + 1):
             t0 = time.time()
@@ -762,6 +1143,8 @@ class Agent:
                     self.send(200, {'events': agent.log.since(int(args.get('since', 0) or 0)), 'status': agent.status()})
                 elif path in ('/status', '/voice/status', '/'):
                     self.send(200, agent.status())
+                elif path in ('/dev', '/voice/dev'):
+                    self.send(200, {'notes': agent.dev.since(int(args.get('since', 0) or 0))})
                 elif path in ('/answer', '/voice/answer'):
                     a = agent.answers.get(int(args.get('turn', -1)))
                     self.send(200, a or {'turn': int(args.get('turn', -1)), 'pending': True, 'busy': agent.busy})
@@ -779,6 +1162,9 @@ class Agent:
                         agent.driver.quiet_turns.add(t)
                     agent.work.append((t, str(body['text']), bool(body.get('speak', False)), True))
                     self.send(200, {'ok': True, 'turn': t, 'queued': len(agent.work)})
+                elif self.path in ('/dev', '/voice/dev') and body.get('text'):
+                    e = agent.dev.add('reply', str(body['text'])[:4000], reply_to=body.get('reply_to'))
+                    self.send(200, {'ok': True, 'id': e['id']})
                 elif self.path in ('/hello', '/voice/hello') and body.get('url'):
                     url = body['url'].rstrip('/')
                     if url not in (agent.phone.alt, agent.phone.url):
@@ -823,7 +1209,8 @@ def main():
     ap.add_argument('--listen', default='', help='HOST:PORT to serve the log for the web page (heimdall: 127.0.0.1:8095)')
     ap.add_argument('--log-file', default='', help='also append the log here (JSON lines)')
     ap.add_argument('--effort', default='low', choices=['low', 'medium', 'high'], help='low = quick spoken answers')
-    ap.add_argument('--max-steps', type=int, default=8, help='model calls per utterance')
+    ap.add_argument('--ssh-config', default='/opt/xdrive_voice/ssh/config', help="run_shell's ssh config (role xdrive_voice)")
+    ap.add_argument('--max-steps', type=int, default=16, help='model calls per utterance')
     ap.add_argument('--aprilcam', default='http://127.0.0.1:8099', help='aprilcam_look.py serve (AprilCam, asked directly)')
     ap.add_argument('--poll-s', type=float, default=0.4)
     ap.add_argument('--ask', help='answer this one utterance (turn 0) and exit')

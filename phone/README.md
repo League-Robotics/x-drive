@@ -57,6 +57,41 @@ drive to inside tags (wall 5, 6, 7; ceiling 8 to 14), under camera 7, to a point
 turn, nudge, find itself, tour and stop. Its log, with each turn's thinking, tool calls
 and results, is the **Voice tab** of Golem's page, http://192.168.4.100/#voice.
 
+## The phone's own Claude (since 2026-12-05)
+
+The phone has its own battery and its own line to Claude, so it keeps working when the
+robot is off (`PhoneBrain.kt`, `com.anthropic:anthropic-java`, `claude-opus-5-5`, effort low).
+Who answers a conversation:
+
+1. The robot's voice agent, if it has polled the phone in the last 6 s (it can drive).
+2. Otherwise the phone's own Claude. Each request it gets includes the phone's view: whether
+   Golem's page answers and for how long it hasn't, whether the robot's agent is connected,
+   the robot's problems, the phone's battery and its Wi-Fi network. It can read the robot's
+   status and send STOP. It cannot drive. If the robot looks off, it says so once.
+3. With no key, or the key refused, the keyword rules.
+
+The top line shows the link and the brain, for example `● robot off? · brain: phone's own Claude`.
+The phone checks its key against the API every 60 s (every 20 s while it's failing). The
+states are OK, no internet, key rejected and error. Its log goes to the phone's `/heard`
+(source `phone-claude`) and, when the robot is up, to the Voice tab.
+
+The key is not in the APK or in git. Push it over adb: the receiver accepts only
+the adb shell (DUMP permission), keeps the key in the app's private prefs, and never logs
+it. It replies `state=OK …` once Claude has accepted the key:
+
+```bash
+cd x-drive   # the key is ANTHROPIC_API_KEY in .env
+python3 - <<'EOF'
+import re, subprocess, shlex
+k = next(m.group(1).strip().strip('"\'') for l in open('.env')
+         if (m := re.match(r'^(?:export\s+)?ANTHROPIC_API_KEY=(.*)$', l.rstrip('\n'))))
+r = subprocess.run(['adb', '-s', 'ZY223VHVGG', 'shell', 'am broadcast -a org.jointheleague.xdrive.SET_API_KEY '
+                    '-n org.jointheleague.xdrive/.SetKeyReceiver --es key ' + shlex.quote(k)],
+                   capture_output=True, text=True)
+print((r.stdout + r.stderr).replace(k, '***'))
+EOF
+```
+
 ## The phone's audio API (port 8090)
 
 `AudioService`, a foreground service, so it keeps going with the screen off.

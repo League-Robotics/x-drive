@@ -19,8 +19,19 @@ android {
         release { isMinifyEnabled = false }
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true      // java.time etc. for the Anthropic SDK on Android 7
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    packaging {
+        resources { excludes += setOf("META-INF/*.kotlin_module", "META-INF/versions/**", "META-INF/DEPENDENCIES",
+                                      "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST") }
+    }
+}
+
+dependencies {
+    // The phone's own line to Claude (PhoneBrain.kt), for when the robot's agent is not there.
+    implementation("com.anthropic:anthropic-java:3.8.0")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

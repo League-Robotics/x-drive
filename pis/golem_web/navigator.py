@@ -58,7 +58,10 @@ F = int(round(RES / RES2))            # 1 cm cells per planning cell
 NY, NX = int(round((Y1 - Y0) / RES)), int(round((X1 - X0) / RES))
 
 ROBOT_R = 0.24        # half the robot's width over the wheels, m
-R_PLAN = 0.27         # plan no nearer than this to anything
+R_PLAN = 0.27         # plan no nearer than this to anything (the least: tight aisles, the yard door)
+R_WIDE = 0.34         # ...but first try this far: the chassis is a 0.48 m square, its corners reach 0.34 m
+                      # from the centre, and a path planned at 0.27 caught a corner on things it passed at an
+                      # angle (Eric, 2026-12-05: stuck on the welder cart's base, which the lidar looks over)
 R_CHECK = 0.245       # the path ahead is blocked when something comes nearer than this to it
 V_MAX = 0.35          # m/s
 V_ONE_SENSOR = 0.15   # with only the lidar or only the depth camera alive
@@ -80,6 +83,9 @@ V_ROUGH = 0.18        # m/s over floor where the four wheels cannot all bear
 FLOOR_SNAP = math.radians(20)   # how far from the way it is going the robot turns to suit the floor
 DIAG_FULL, DIAG_STOP = math.radians(15), math.radians(35)   # full speed with the move this near a body axis; creep beyond
 RECOVER = (20, -20, 90, -90)    # no grip: travel turned this much, in turn. A quarter turn is all four wheels again, sideways
+RECOVER_FF = (20, -20, 35, -35)  # ...driving like a car (face_forward): turn the body this much on the spot, then drive on
+                                 # (Eric, 2026-12-05: "when it can't translate, rotate"; on a floor warp turned to the
+                                 # survey's good heading first). Before, face_forward never turned: it counted and gave up.
 DEPTH_BLIND = 0.60    # m: depth marks this near the robot and out of the camera's view cannot be looked at again...
 DEPTH_BLIND_KEEP = 5.0    # ...so they are dropped after this long, not DEPTH_KEEP
 
@@ -154,6 +160,55 @@ def match_anchor(grid, wall_pts):
             'score': round(float(top[0]), 3), 'runner_up': round(float(max(others)) if others else 0.0, 3)}
 
 
+# ── outside: fit to the drawn yard model, not to lidar counts ─────────────────
+# The count grid has nothing past the north wall: counting there with a drifting pose painted walls
+# across the patio and the counts were cleared (2026-12-04). So out there the scan is fitted to the
+# outlines of Eric's boxes (shop_model.json) and the north wall's outer face, drawn into the field
+# the Localizer slides scans over. Only for finding the pose: the planner's map is unchanged.
+# The patio is a long strip: these outlines pin x and heading well (4 cm) but hardly y, along it
+# (2026-12-05: ICP started 0.5 and 1 m off along the patio fitted as well). y comes from the wall
+# tags (sensor_api.py, tag_fix()).
+NORTH_FACE_X = 2.667               # the north wall's outer face (tags 2 and 3 are taped on it)
+NORTH_FACE_Y = ((-3.34, -0.62), (0.38, 2.99))    # less the yard door's gap (jambs ~0.5 m either side of y -0.12)
+GARAGE_IN = (-4.06, 2.63, -3.32, 2.96)           # x0, x1, y0, y1 a little inside the garage's outer walls
+
+
+def outside_field(field):
+    """Overwrite `field` (2 cm cells) outside the garage with the model's outlines. Returns the
+    number of model segments drawn (0: no model)."""
+    fn = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shop_model.json')
+    try:
+        m = __import__('json').load(open(fn))
+    except (OSError, ValueError):
+        return 0
+    segs = [((NORTH_FACE_X, a), (NORTH_FACE_X, b)) for a, b in NORTH_FACE_Y]
+    gx0, gx1, gy0, gy1 = GARAGE_IN
+    for b in m['boxes']:
+        c = b['corners']
+        for k in range(len(c)):
+            a_, b_ = c[k], c[(k + 1) % len(c)]
+            mid = ((a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2)
+            if gx0 < mid[0] < gx1 and gy0 < mid[1] < gy1:
+                continue                    # inside the garage (and the walls' inner faces): the counts do that
+            segs.append((tuple(a_), tuple(b_)))
+    h, w = field.shape
+    img = np.zeros((h, w), np.float32)
+    px = lambda p: (int(round((p[0] - X0) / 0.02)), int(round((p[1] - Y0) / 0.02)))
+    for a_, b_ in segs:
+        cv2.line(img, px(a_), px(b_), 1.0, 1)
+    # 3x the count grid's weight: thin drawn lines and unmodelled clutter (a trash can, a tarp) fit a
+    # scan at about a third of what the shop's counted walls do (2026-12-05: 0.36 at the tag-fixed pose)
+    model = cv2.GaussianBlur(cv2.GaussianBlur(img, (0, 0), 1.0) * 2.0, (0, 0), 2.0) * 6.0
+    out = np.ones((h, w), bool)
+    # (clamped at 0: the garage's south wall is past the grid's edge, and a negative start made the slice
+    # empty, so the model replaced the field inside too and the robot was lost indoors, 2026-12-05)
+    r0, r1 = max(0, int((gy0 - Y0) / 0.02)), max(0, int((gy1 - Y0) / 0.02))
+    c0, c1 = max(0, int((gx0 - X0) / 0.02)), max(0, int((gx1 - X0) / 0.02))
+    out[r0:r1, c0:c1] = False
+    field[out] = model[out] - 0.1 * (model[out] < 0.05)       # a little below zero where no outline is
+    return len(segs)
+
+
 class Localizer:
     """Where the robot is in the shop, from the lidar and the saved count grid, without SLAM.
     Keeps the transform odometry -> shop (x, y, rot). Odometry carries the pose between scans;
@@ -167,6 +222,7 @@ class Localizer:
         self.grid = grid
         t, _ = _template(grid, 2)
         self.field = cv2.GaussianBlur(np.maximum(t, 0), (0, 0), 2.0) * 2.0 + np.minimum(t, 0)
+        self.outside_model = outside_field(self.field)
         self.O = None                              # (x, y, rot): shop = R(rot) odom + (x, y)
         self.score = 0.0
         self.low_since = None
@@ -344,7 +400,10 @@ class Localizer:
         if now is not None:
             self.low_since = None if best[0] >= 0.45 else (self.low_since or now)
         if best[0] >= 0.45:
-            self._set_from((pred[0] + gain * best[2] * 0.02, pred[1] + gain * best[3] * 0.02, pred[2] + gain * best[1]), odom)
+            # On the patio (north of the north wall) the scan barely pins y, along it: the nudges slid y
+            # 12 cm a step against the tags (2026-12-05). y there comes from the wall tags (sensor_api).
+            gy = gain * (0.2 if pred[0] > NORTH_FACE_X + 0.05 else 1.0)
+            self._set_from((pred[0] + gain * best[2] * 0.02, pred[1] + gy * best[3] * 0.02, pred[2] + gain * best[1]), odom)
         self.info = {'how': 'scan to grid', 'score': self.score, 'nudge_cm_deg': [round(best[2] * 2.0, 1), round(best[3] * 2.0, 1), round(math.degrees(best[1]), 1)]}
 
     def lost(self, now):
@@ -473,6 +532,7 @@ class Navigator:
         self.tries = 0
         self.hand_since = None
         self.bias, self.bias_until, self.stuck_at, self.unstuck = 0.0, 0.0, None, 0
+        self.rot = None               # (heading, until): turning on the spot to get grip back (face_forward)
         self.sensors = {'lidar': False, 'depth': False}
         self.block_at = None
         self.plan_ms = 0.0
@@ -515,6 +575,12 @@ class Navigator:
         hit, pas = self.grid.lidar_hit, self.grid.lidar_pass
         solid = (hit >= 8) & (hit > pas)
         self.static = solid.reshape(NY, F, NX, F).sum(axis=(1, 3)) >= 3
+        # Eric's boxes (shop_model.json) are solid all over: the lidar, 0.31 m up, sees a bench's or a
+        # cabinet's legs and plans under its top (2026-12-05: caught the wooden workbench's corner at
+        # (-1.19, 1.28) on the way from tag 7 to tag 5).
+        area = self.shop_area()
+        if area is not None:
+            self.static |= ~area
         try:
             a = np.load(self.allowed_file)['allowed'].astype(bool)
             self.allowed = a.reshape(NY, F, NX, F).mean(axis=(1, 3)) >= 0.5
@@ -663,14 +729,24 @@ class Navigator:
 
     # ── planning ────────────────────────────────────────────
     def plan(self, start, goal):
-        """Nx2 smooth path in the shop frame from start to goal, or None."""
+        """Nx2 smooth path in the shop frame from start to goal, or None. Wide (R_WIDE) if there is
+        such a way, else as tight as R_PLAN allows."""
+        for r in (R_WIDE, R_PLAN):
+            p = self._plan(start, goal, r)
+            if p is not None:
+                self.plan_r = r
+                return p
+        return None
+
+    def _plan(self, start, goal, R_PLAN):
         t0 = time.time()
         d = self.dist
         s, g = to_cell(*start), to_cell(*goal)
         if not (0 <= g[0] < NY and 0 <= g[1] < NX and 0 <= s[0] < NY and 0 <= s[1] < NX):
             return None
-        if d[g] < R_PLAN:                               # the goal is too near something: the nearest place that is not
-            rr, cc = np.nonzero((d >= R_PLAN) & self._disc(g[0], g[1], 0.45))
+        r_end = min(R_PLAN, 0.27)                        # the goal's own surroundings: never moved for the wide pass
+        if d[g] < r_end:                                # the goal is too near something: the nearest place that is not
+            rr, cc = np.nonzero((d >= r_end) & self._disc(g[0], g[1], 0.45))
             if not len(rr):
                 return None
             k = int(np.argmin((rr - g[0]) ** 2 + (cc - g[1]) ** 2))
@@ -694,8 +770,10 @@ class Navigator:
                 if not (0 <= n[0] < NY and 0 <= n[1] < NX):
                     continue
                 if d[n] < R_PLAN:
-                    # Too near something. Allowed only to get away from where the robot already is.
-                    if not (d[n] >= 0.10 and d[n] >= d[cur] and math.hypot(n[0] - s[0], n[1] - s[1]) * RES < 0.6):
+                    # Too near something. Allowed only to get away from where the robot already is,
+                    # or (wide pass) in the last 0.6 m to a goal that is itself in a tight spot.
+                    if not (d[n] >= 0.10 and d[n] >= d[cur] and math.hypot(n[0] - s[0], n[1] - s[1]) * RES < 0.6) and \
+                            not (d[n] >= r_end and math.hypot(n[0] - g[0], n[1] - g[1]) * RES < 0.6):
                         continue
                 ng = gc + w * cost[n]
                 if ng < best.get(n, 1e18):
@@ -907,6 +985,7 @@ class Navigator:
 
     def _next_goal(self, how):
         """This goal is finished (reached or given up on): on to the next, if there is one."""
+        self.rot = None
         done = self.goal
         if self.loop and done is not None:
             self.queue.append(done)
@@ -1191,6 +1270,22 @@ class Navigator:
                 else:
                     self.bias = math.radians(35) * ((self.tries + 1) // 2) * (1 if self.tries % 2 else -1)
                 self.bias_until = now + 8.0
+                if self.face_forward:
+                    turn = math.radians(RECOVER_FF[(self.tries - 1) % len(RECOVER_FF)])
+                    f = self.floor_at(x, y)
+                    if f is not None and f[1] > 50 and self.tries == 1:     # a surveyed warp: square up to it
+                        good = min((wrap(f[0] + k * math.pi / 2 - th) for k in range(4)), key=abs)
+                        if abs(good) > math.radians(5):
+                            turn = good
+                    self.rot = (wrap(th + turn), now + 4.0)
+            if self.rot is not None:
+                err = wrap(self.rot[0] - th)
+                if abs(err) > math.radians(4) and now < self.rot[1]:
+                    self.note = 'no grip here: turning %+.0f degrees on the spot (try %d)' % (math.degrees(err), self.tries)
+                    self.progress = (now, x, y)
+                    self.cmd = (0.0, 0.0, max(-0.8, min(0.8, 1.5 * err + (0.25 if err > 0 else -0.25))))
+                    return self.cmd
+                self.rot = None
             if self.trac:
                 self.note = 'drive node turned for grip: holding %+.0f degrees' % math.degrees(self.trac[2])
             if self.aligned:

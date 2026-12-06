@@ -136,7 +136,7 @@ Low-Side U-Channel (5-hole). They were not seen in the photos.
 | Shelf bracket | `parts/shelf_bracket/shelf_bracket.scad` | v1: open_back and plug variants, STLs ready to try |
 | Lidar pavilion | `parts/lidar_mount/lidar_mount.scad`, `lidar_legs.scad` | v5: v4 base plate kept; legs + feet printed 2026-11-28, deck printing 2026-11-29. Viewer `viewer/lidar.html` still shows v4 |
 | Tag hat | `parts/tag_hat/tag_hat.scad` | v1, STL ready, not printed. Pictures: `scratch/tag_hat/` |
-| Phone holder | `parts/phone_holder/phone_holder.scad` | v1 drawn 2026-12-05, STL ready (`stl/phone_holder.stl`, turned 45° for the P1P bed), not printed. In `viewer/frame.html` |
+| Phone holder | `parts/phone_holder/phone_holder.scad` | v2 drawn 2026-12-05, STL ready (`stl/phone_holder.stl`), not printed. In `viewer/frame.html` |
 | OTOS mount | `parts/otos_mount/otos_mount.scad` | v4 printed 2026-11-29 (verlet, yellow); v5 drawn, waiting for Eric's check. Viewer `viewer/otos.html`. Page: `scratch/otos_mount/index.html` |
 
 Build all STLs and run the fit checks: `bash tools/make_parts.sh` (STLs go in `parts/*/stl/`).
@@ -212,3 +212,8 @@ Build all STLs and run the fit checks: `bash tools/make_parts.sh` (STLs go in `p
   clear of the shelf and top brackets), 6-32 x 1/2 from outside, nuts inside the channel. Shown on the RIGHT side; the
   part is symmetric. Plus-shaped, 272 x 160 x 24.6, so it fits the P1P bed turned 45 degrees (236 x 236). Printed back
   face down (pin-hole cones on the bed), no supports.
+- 2026-12-05: Phone holder v2 (Eric: "we do not need those arms"). No arms: the back plate (87.6 x 159.6, 11 x 20 cells)
+  lies flat on ONE upright, phone upright. Four pin holes down the middle column (rows 7, 9, 11, 13) become 3.8 holes
+  with 7.6 x 4 counterbores on the pocket side for 6-32 socket heads, nuts inside the channel. Plate bottom edge 124.2 up
+  the channel puts them on holes 184, 200, 216, 232 (between the shelf and top brackets). Shown on the front-right
+  upright's outward web (our pick). Prints flat, back face down.

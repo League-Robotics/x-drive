@@ -37,6 +37,13 @@
     mode: "0644"
   notify: Restart golem-sensor-api
 
+- name: The forward camera's calibration and mount, for the wall-tag fixes outside (pis/slam/forwardcam_info.json)
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../slam/forwardcam_info.json"
+    dest: "{{ golem_web_dir }}/forwardcam_info.json"
+    mode: "0644"
+  notify: Restart golem-sensor-api
+
 - name: Where the count grids are kept (they build up across sessions)
   ansible.builtin.file:
     path: /var/lib/golem_grid

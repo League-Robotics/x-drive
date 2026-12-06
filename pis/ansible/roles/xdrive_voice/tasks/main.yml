@@ -67,6 +67,60 @@
   no_log: true
   notify: Restart xdrive-voice
 
+# ── Shell on the robot's Pis (the agent's run_shell tool) ──
+# The agent's own key, authorized for the same user on every robot Pi, only from
+# heimdall's addresses. Over the wired network (ssh config below). That user has
+# passwordless sudo, so this gives the agent root on the robot: wanted (Eric, 2026-12-05).
+- name: SSH directory for the agent
+  ansible.builtin.file:
+    path: "{{ xdrive_voice_dir }}/ssh"
+    state: directory
+    owner: "{{ xdrive_voice_user }}"
+    mode: "0700"
+
+- name: The agent's SSH key
+  ansible.builtin.command:
+    cmd: ssh-keygen -q -t ed25519 -N '' -C xdrive-voice@{{ inventory_hostname }} -f {{ xdrive_voice_dir }}/ssh/id_ed25519
+    creates: "{{ xdrive_voice_dir }}/ssh/id_ed25519"
+  become_user: "{{ xdrive_voice_user }}"
+
+- name: Read the public key
+  ansible.builtin.slurp:
+    src: "{{ xdrive_voice_dir }}/ssh/id_ed25519.pub"
+  register: xdrive_voice_pub
+
+- name: Authorize it on every robot Pi
+  ansible.builtin.lineinfile:
+    path: "/home/{{ xdrive_voice_user }}/.ssh/authorized_keys"
+    regexp: 'xdrive-voice@{{ inventory_hostname }}$'
+    line: 'from="{{ xdrive_voice_ssh_from }}" {{ xdrive_voice_pub.content | b64decode | trim }}'
+    owner: "{{ xdrive_voice_user }}"
+    mode: "0600"
+    create: true
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['raspberry_pis'] }}"
+
+- name: SSH config (the Pis by name, over the wired network)
+  ansible.builtin.copy:
+    dest: "{{ xdrive_voice_dir }}/ssh/config"
+    owner: "{{ xdrive_voice_user }}"
+    mode: "0600"
+    content: |
+      # Managed by Ansible (roles/xdrive_voice). Used by the agent's run_shell.
+      {% for h in groups['raspberry_pis'] %}
+      Host {{ h }}
+        HostName {{ hostvars[h].wired_ip4 | default(hostvars[h].ansible_host) }}
+      {% endfor %}
+      Host *
+        User {{ xdrive_voice_user }}
+        IdentityFile {{ xdrive_voice_dir }}/ssh/id_ed25519
+        IdentitiesOnly yes
+        UserKnownHostsFile {{ xdrive_voice_dir }}/ssh/known_hosts
+        StrictHostKeyChecking accept-new
+        BatchMode yes
+        ConnectTimeout 5
+        ServerAliveInterval 10
+
 - name: Log directory
   ansible.builtin.file:
     path: /var/log/xdrive_voice

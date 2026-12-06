@@ -14,3 +14,5 @@ xdrive_voice_api_key: "{{ lookup('env', 'ANTHROPIC_API_KEY') }}"
 # installed on this Pi by AprilCam (its daemon here is disabled; only the client is used).
 xdrive_voice_aprilcam_python: /var/lib/aprilcam/.local/share/pipx/venvs/aprilcam/bin/python
 xdrive_voice_aprilcam_listen: 127.0.0.1:8099
+# run_shell: logins with the agent's key are accepted only from these addresses (heimdall wired, Wi-Fi, golem).
+xdrive_voice_ssh_from: "10.77.0.155,192.168.4.155,192.168.4.100,127.0.0.1"

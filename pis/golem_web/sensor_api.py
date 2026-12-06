@@ -49,7 +49,7 @@ from tf2_ros import Buffer, TransformListener
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gridmap import GridMap  # noqa: E402
-from navigator import AisleWalker, Localizer, Navigator, match_anchor  # noqa: E402
+from navigator import AisleWalker, Localizer, Navigator, match_anchor, wrap  # noqa: E402
 
 BASE, MAP, ODOM = 'base_link', 'map', 'odom'
 
@@ -98,6 +98,12 @@ class Sensors:
             self.ceil_cfg = None
         if self.ceil_cfg and args.ceiling_url:
             threading.Thread(target=self._ceiling_loop, daemon=True).start()
+        self.tag_fix = {}              # the last wall-tag sighting outside and what it did (tag_loop)
+        try:
+            self.fcam = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'forwardcam_info.json')))
+            threading.Thread(target=self._tag_loop, daemon=True).start()
+        except (OSError, ValueError):
+            self.fcam = None
         self.drive = (0.0, None)       # (wall time, the drive node's status)
         self.match = None              # last fit of SLAM's map to the count grid
         self.vel_pub = node.create_publisher(Twist, '/cmd_vel_direct', 10)
@@ -567,6 +573,140 @@ class Sensors:
             self.loc.low_since = time.time()           # unsure until a scan fits
             self.loc.info = {'how': 'carried over from before the restart (odometry unchanged)'}
 
+    # ── outside: where along the patio, from the wall tags ─────────────────────
+    # The patio is a long strip; the lidar pins x and heading there (navigator.outside_field) but not y,
+    # along it, and odometry under-reads on the concrete (1.6 m off after one trip, 2026-12-05). Eric's
+    # taped 25h9 tags (155 mm) are at known places: each sighting by the forward camera puts the robot
+    # at the tag less the tag's offset in base_link, turned by the lidar's heading. y is taken whole;
+    # x only partly (the lidar's x is better than a tag seen from the side).
+    WALL_TAGS = {2: (2.667, -0.765), 3: (2.667, 2.029), 4: (2.667, 10.640)}
+    TAG_RANGE, TAG_GATE = 4.5, 2.0       # m: farther tags are not used; a fix farther than the gate is not believed
+
+    def _tag_setup(self):
+        import cv2.aruco as A
+        f = self.fcam
+        x, y, z, w = f['base_to_optical_q_xyzw']
+        self.tag_R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                               [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                               [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+        self.tag_T = np.array(f['base_to_optical_t'])
+        self.tag_K, self.tag_D = np.array(f['K']), np.array(f['D'])
+        d = A.getPredefinedDictionary(A.DICT_APRILTAG_25h9)
+        if hasattr(A, 'ArucoDetector'):
+            det = A.ArucoDetector(d, A.DetectorParameters())
+            self.tag_detect = lambda g: det.detectMarkers(g)[:2]
+        else:                                 # OpenCV 4.6 on vidar
+            prm = A.DetectorParameters_create()
+            self.tag_detect = lambda g: A.detectMarkers(g, d, parameters=prm)[:2]
+
+    def wall_tag_sightings(self, img):
+        """[(id, (bx, by) the tag in base_link, range m)] for the known wall tags in a raw colour frame."""
+        S = 0.155
+        obj = np.array([[-S / 2, S / 2, 0], [S / 2, S / 2, 0], [S / 2, -S / 2, 0], [-S / 2, -S / 2, 0]], np.float32)
+        corners, ids = self.tag_detect(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
+        out = []
+        if ids is None:
+            return out
+        for c, i in zip(corners, ids.ravel()):
+            if int(i) not in self.WALL_TAGS:
+                continue
+            ok, rv, tv = cv2.solvePnP(obj, c.reshape(-1, 2).astype(np.float64), self.tag_K, self.tag_D, flags=cv2.SOLVEPNP_IPPE_SQUARE)
+            if ok:
+                b = self.tag_R @ tv.ravel() + self.tag_T
+                out.append((int(i), (float(b[0]), float(b[1])), float(np.linalg.norm(tv))))
+        return out
+
+    def see_tags(self):
+        """Every 25h9 tag (155 mm, Eric's wall tags) in the newest colour frame: id, where it is in base_link
+        and (if the pose is known) in the shop, which way its face points, range. For surveying new tags."""
+        if not hasattr(self, 'tag_detect'):
+            self._tag_setup()
+        m = self.get('color', 1.0)
+        if m is None:
+            return {'error': 'no colour frame'}
+        a = np.frombuffer(m.data, np.uint8).reshape(m.height, m.step)[:, :m.width * 3].reshape(m.height, m.width, 3)
+        img = a if m.encoding == 'bgr8' else a[:, :, ::-1]
+        ob = self.odom_at(m.header.stamp)
+        here = self.loc.shop(pose2d(ob)) if (self.loc and ob is not None) else None
+        S = 0.155
+        obj = np.array([[-S / 2, S / 2, 0], [S / 2, S / 2, 0], [S / 2, -S / 2, 0], [-S / 2, -S / 2, 0]], np.float32)
+        corners, ids = self.tag_detect(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
+        out = []
+        for c, i in zip(corners, ids.ravel() if ids is not None else []):
+            ok, rv, tv = cv2.solvePnP(obj, c.reshape(-1, 2).astype(np.float64), self.tag_K, self.tag_D, flags=cv2.SOLVEPNP_IPPE_SQUARE)
+            if not ok:
+                continue
+            b = self.tag_R @ tv.ravel() + self.tag_T
+            n = (self.tag_R @ cv2.Rodrigues(rv)[0])[:, 2]          # the tag's z axis in base_link: out of its face
+            e = {'id': int(i), 'base': [round(float(b[0]), 3), round(float(b[1]), 3), round(float(b[2]), 3)],
+                 'range_m': round(float(np.linalg.norm(tv)), 3), 'side_px': round(float(np.mean(np.linalg.norm(np.diff(np.r_[c.reshape(-1, 2), c.reshape(-1, 2)[:1]], axis=0), axis=1))), 1)}
+            if here is not None:
+                x, y, th = here
+                cs, sn = math.cos(th), math.sin(th)
+                e['shop'] = [round(x + cs * b[0] - sn * b[1], 3), round(y + sn * b[0] + cs * b[1], 3)]
+                # (wall_tags.py's sign is the other way: it read tag 5, which faces north, as 178 degrees)
+                e['facing_deg'] = round(math.degrees(math.atan2(sn * n[0] + cs * n[1], cs * n[0] - sn * n[1])), 1)
+            out.append(e)
+        return {'t': time.time(), 'pose': None if here is None else [round(v, 3) for v in here], 'tags': out,
+                'loc_score': self.loc.score if self.loc else None}
+
+    def _tag_loop(self):
+        try:
+            self._tag_setup()
+        except Exception as e:
+            self.tag_fix = {'error': 'no tag detector: %s' % e}
+            return
+        pend = None                           # a big correction waits for a second sighting that agrees
+        while True:
+            time.sleep(1.0)
+            try:
+                loc, now = self.loc, time.time()
+                m = self.get('color', 1.0)
+                if loc is None or loc.lost(now) or m is None:
+                    continue
+                o0, o1 = self.odom_at(m.header.stamp), self.odom_at(m.header.stamp, 0.25)
+                if o0 is None or o1 is None:
+                    continue
+                p0, p1 = pose2d(o0), pose2d(o1)
+                here = loc.shop(p0)
+                if here is None or here[0] < 2.3:   # only on the patio (the tags face it); inside, the grid does it
+                    continue
+                if abs(wrap(p1[2] - p0[2])) > math.radians(3) or math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 0.08:
+                    continue                  # turning or moving fast: the frame is smeared and its time uncertain
+                a = np.frombuffer(m.data, np.uint8).reshape(m.height, m.step)[:, :m.width * 3].reshape(m.height, m.width, 3)
+                img = a if m.encoding == 'bgr8' else a[:, :, ::-1]
+                best = None
+                for tid, (bx, by), rng in self.wall_tag_sightings(img):
+                    if rng > self.TAG_RANGE or (best and best[2] < rng):
+                        continue
+                    best = (tid, (bx, by), rng)
+                if best is None:
+                    continue
+                tid, (bx, by), rng = best
+                th = here[2]
+                c, s = math.cos(th), math.sin(th)
+                tx, ty = self.WALL_TAGS[tid]
+                fx, fy = tx - (c * bx - s * by), ty - (s * bx + c * by)
+                dx, dy = fx - here[0], fy - here[1]
+                rec = {'t': round(now, 2), 'tag': tid, 'range_m': round(rng, 2), 'off_m': [round(dx, 3), round(dy, 3)],
+                       'pose_was': [round(v, 3) for v in here]}
+                if math.hypot(dx, dy) > self.TAG_GATE:
+                    self.tag_fix = dict(rec, applied=False, why='more than %.1f m from the pose: not believed' % self.TAG_GATE)
+                    continue
+                if math.hypot(dx, dy) > 0.3 and not (pend and math.hypot(fx - pend[0], fy - pend[1]) < 0.2 and now - pend[2] < 10):
+                    pend = (fx, fy, now)
+                    self.tag_fix = dict(rec, applied=False, why='waiting for a second sighting')
+                    continue
+                pend = None
+                kx = 0.5 if abs(math.atan2(by, bx)) < math.radians(30) else 0.2    # x mostly from the lidar
+                new = (here[0] + kx * dx, here[1] + dy, th)
+                loc._set_from(new, p0)
+                loc.low_since = None
+                self.tag_fix = dict(rec, applied=True, pose_now=[round(v, 3) for v in new])
+                loc.info = dict(loc.info, how='tag %d + lidar' % tid)
+            except Exception as e:
+                self.tag_fix = {'t': round(time.time(), 2), 'error': '%s: %s' % (type(e).__name__, str(e)[:200])}
+
     def ceiling_sightings(self, now):
         """Known ceiling tags in the up camera's newest frame (under a second old), as (tag x, tag y,
         (forward, left) offset of the tag from base_link): camera height, turn and mirror from
@@ -953,8 +1093,11 @@ def make_handler(sensors):
                     out['loc'] = dict(sensors.loc.info, known=not sensors.loc.lost(time.time()), score=sensors.loc.score,
                                       odometry=sensors.loc.unsure(time.time()))
                     out['unsynced'] = getattr(sensors, 'nav_unsynced', 0)
+                    out['tag_fix'] = sensors.tag_fix
                     out['walk'] = {'on': sensors.walker.on, 'note': sensors.walker.note}
                     self.send(json.dumps(out).encode(), 'application/json')
+                elif path == '/api/tags/see' and sensors.fcam:
+                    self.send(json.dumps(sensors.see_tags()).encode(), 'application/json')
                 elif path == '/api/nav/base.png' and sensors.nav:
                     self.send(sensors.nav.base_image(), 'image/png')
                 elif path == '/api/nav/floor.png' and sensors.nav:

@@ -66,7 +66,7 @@ matters, steer the last metre by the forward camera, and after the guard line is
 drive straight at the doorway with velocity bursts, guard off if needed. Never steer by eye. The
 pegboard door leaf is the west side of the gap, the tag 2 box the east side.
 
-**Never** go out the 32 in. door on the west side (step outside).
+**Never** go out the 32 in. door in the **south** wall, directly opposite the yard door (step outside). There is no west door (Eric, 2026-12-05); older notes that say 'west door' or 'west wall' for it used the floor camera's wrong axis names.
 
 ## When stuck
 
@@ -273,3 +273,40 @@ pegboard door leaf is the west side of the gap, the tag 2 box the east side.
 - His tape measurements and the garage drawing outrank robot maps.
 - Don't stop to ask whether a door is open or what a mark looks like: go and look.
 - Commit only when asked.
+
+## Localizing on the patio (2026-12-05 evening)
+
+- **Why it was lost outside:** the count grid's patio counts were cleared on 2026-12-04 (smeared walls),
+  so the lidar had nothing to fit out there (score 0.09) and it ran on odometry, which under-reads on
+  the concrete: 1.6 m off along the patio after one trip.
+- **The map is fine; the patio is a corridor.** At a tag-verified pose 78 % of the scan sits within
+  10 cm of Eric's yard model (median 4 cm), but ICP started 0.5 or 1 m along the patio fits as well:
+  the outlines pin x and heading, not y.
+- **Now:** the navigator's localizer fits the scan outside the garage to the model's outlines plus the
+  north wall's outer face (navigator.outside_field; localisation only, the planner's map is unchanged;
+  y nudges there damped to 0.2). The sensor API reads the wall tags 2/3/4 from the forward camera
+  about once a second on the patio (x > 2.3) and takes y from them (x at 0.2-0.5); a fix over 0.3 m
+  needs two sightings that agree, over 2 m is refused. `/api/nav` shows the last one as `tag_fix`.
+  The voice agent looks at the nearest tag on arrival outside if there was no fix in the last 30 s,
+  and after the door routine waits for a good fit (asks for a find near the dead-reckoned spot).
+- Test: in → tag 3: arrived with tag 3 1.01 m straight ahead, 8 cm off to one side; nav and tag agreed to 5 cm.
+- **A bug that cost a run:** the outside mask's slice started at a negative index (the garage's south
+  wall is past the grid's edge), the slice was empty, the model replaced the whole field, and indoors the
+  robot was lost: turned in place 3 minutes, and the door burst stalled (whole-grid finds starved the
+  navigator tick, so `/api/nav/vel` lapsed). Test with shop_model.json beside navigator.py.
+- **Still open:** coming back, the line-up at (3.35, -0.12) loses grip ~0.15-0.35 m short, every try.
+  By hand: turn to 180 there, centre on the jambs, `xdq vel -- 0.3 0 0 4`, then 2.5 s more off the sill.
+
+## Corners, the workbench and stalls (2026-12-05 evening)
+
+- **The chassis is a 0.48 m square: its corners reach 0.34 m.** The planner kept 0.27 m (a circle) and
+  caught corners; it now plans at 0.34 m (R_WIDE) and falls back to 0.27 only where there is no wider way
+  (the last 0.6 m into a goal may be tight, so standoffs do not move).
+- **Eric's model boxes are solid in the planner** (shop_model.json footprints in the static map): the lidar
+  at 0.31 m sees the wooden workbench's legs, and the robot hit its corner at (-1.19, 1.28) going tag 7 -> 5.
+- That spot (-1.1, 1.4) is also a floor warp (survey rough 80-130; good headings 0/90/180/270). At -45
+  degrees it could not push. **No-grip recovery with face_forward never turned** (the bias only applied
+  without face_forward): it now turns the body on the spot (to the survey's good heading on a warp, else
+  20, -20, 35, -35) and drives on. Eric's rule: when it can't translate, rotate.
+- The voice agent files notes to the coding agent at `/voice/dev` (errors by themselves, plus
+  tell_developer); answer with `POST /voice/dev {reply_to, text}`. Its first notes found these bugs.

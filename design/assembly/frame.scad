@@ -38,8 +38,8 @@
 // v9 (2026-11-29, photos Otos-20261129-15*-Otos-mount): the hub is REV's own CAD (REV-31-1153),
 //   top up, mini USB facing the front with a plug in it; an OTOS mount (parts/otos_mount) under
 //   the front-right bottom bent plate's wheel arm.
-// v10 (2026-12-05): phone holder (parts/phone_holder) on the RIGHT side's two verticals (our pick),
-//   pads on their outward web faces centred on channel hole 208, the Moto G Play in it.
+// v10 (2026-12-05): phone holder (parts/phone_holder) v2, flat on the front-right vertical's outward
+//   web (our pick), 4 x 6-32 on channel holes 184..232, the Moto G Play in it.
 
 piece = "all";   // one named piece alone, for the viewer; see the bottom of the file
 
@@ -208,11 +208,12 @@ module at_switch() translate([-(rail_x - ch_w/2), -y_end, 0]) children();   // l
 module switch_frame() at_switch() import(str(S, "switch_frame.stl"));
 module switch_body()  at_switch() import(str(S, "switch_body.stl"));
 
-// phone holder (parts/phone_holder frame: X along the side, Y up, Z out of the robot; Y = 0 is
-// the plate bottom, its pad centres at Y = 88.5 = channel hole 208)
-ph_side = 1;            // PICK: right side; the part is symmetric, so either side
-module at_phone() translate([ph_side * (v_x + 16), 0, v_z0 + 208 - 88.5])
-    mirror([ph_side > 0 ? 0 : 1, 0, 0]) multmatrix([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]]) children();
+// phone holder v2 (parts/phone_holder frame: X across the phone, Y up, Z out of the robot; Y = 0 is
+// the plate's bottom edge). Flat on ONE upright's outward web, bottom edge 124.2 up the channel so the
+// bolt holes land on channel holes 184..232. Which upright: OUR PICK, front right.
+ph_at = [1, 1];         // PICK: [sx, sy] of the upright
+module at_phone() translate([ph_at[0] * (v_x + 16), ph_at[1] * arm_y, v_z0 + 124.2])
+    mirror([ph_at[0] > 0 ? 0 : 1, 0, 0]) multmatrix([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]]) children();
 module phone_holder(what) at_phone() import(str(S, "phone_", what, ".stl"));
 
 module pick(name) if (piece == "all" || piece == name) children();

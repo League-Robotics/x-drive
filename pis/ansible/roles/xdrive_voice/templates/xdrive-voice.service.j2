@@ -7,7 +7,7 @@ Wants=network-online.target
 [Service]
 User={{ xdrive_voice_user }}
 EnvironmentFile=/etc/xdrive_voice.env
-ExecStart={{ xdrive_voice_dir }}/venv/bin/python {{ xdrive_voice_dir }}/agent.py --listen {{ xdrive_voice_listen }} --phone {{ xdrive_voice_phone }} --phone-alt {{ xdrive_voice_phone_alt }} --robot {{ xdrive_voice_robot }} --effort {{ xdrive_voice_effort }} --name {{ xdrive_voice_name }} --aprilcam http://{{ xdrive_voice_aprilcam_listen }} --log-file /var/log/xdrive_voice/log.jsonl
+ExecStart={{ xdrive_voice_dir }}/venv/bin/python {{ xdrive_voice_dir }}/agent.py --listen {{ xdrive_voice_listen }} --phone {{ xdrive_voice_phone }} --phone-alt {{ xdrive_voice_phone_alt }} --robot {{ xdrive_voice_robot }} --effort {{ xdrive_voice_effort }} --name {{ xdrive_voice_name }} --aprilcam http://{{ xdrive_voice_aprilcam_listen }} --log-file /var/log/xdrive_voice/log.jsonl --ssh-config {{ xdrive_voice_dir }}/ssh/config
 Restart=always
 RestartSec=3
 Environment=PYTHONUNBUFFERED=1
